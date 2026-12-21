@@ -238,16 +238,16 @@
   <div id="profileModal" class="modal-backdrop">
     <div class="modal">
       <h3 style="margin:0;">Twój profil na hali</h3>
-      <div class="meta">Wybierz ksywkę, rolę, hasło PIN (Operator: 0000, Ustawiacz: 1111) oraz maszynę.</div>
+      <div class="meta">Wybierz ksywkę, rolę, hasło PIN oraz maszynę.</div>
       <label class="meta" for="nickInput">Ksywka</label>
-      <input id="nickInput" type="text" placeholder="np. Paweł, Kazek, Łukasz" maxlength="32" />
+      <input id="nickInput" type="text" maxlength="32" />
       <label class="meta" for="roleSelect">Rola</label>
       <select id="roleSelect">
         <option value="operator">Operator</option>
         <option value="setter">Ustawiacz</option>
       </select>
       <label class="meta" for="pinInput">Hasło PIN</label>
-      <input id="pinInput" type="password" inputmode="numeric" maxlength="8" placeholder="Wpisz PIN (0000 lub 1111)" />
+      <input id="pinInput" type="password" inputmode="numeric" maxlength="8" />
       <label class="meta" for="machineSelect">Przypisana maszyna</label>
       <select id="machineSelect"></select>
       <div id="profileErr" class="meta" style="color:var(--danger);"></div>
@@ -535,7 +535,6 @@
       const today = todayKey();
       const activeCalls = state.calls.filter((c) => c.status !== "done").sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
-      // Status obecności dzisiejszych ustawiaczy
       const onlineSetters = state.presence.filter((p) => p.online && p.day === today);
       const myPresence = onlineSetters.find((p) => norm(p.nick) === norm(state.profile.nick));
       el("myPresenceStatus").textContent = myPresence
@@ -938,7 +937,6 @@
       finishCall: async (call) => {
         if (!isSetter()) return;
         const now = Date.now();
-        // Zapisujemy statystykę do dziennego/miesięcznego raportu Kazka
         await setDoc(doc(db, "daily_stats", call.id), {
           machine: call.machine,
           type: call.type,
@@ -1051,7 +1049,6 @@
       onSnapshot(query(collection(db,"activity_log"), orderBy("createdAt","desc"), limit(80)), (s) => { state.logs = s.docs.map((d) => ({ id:d.id, ...d.data() })); renderHistory(); }, () => {});
       onSnapshot(collection(db,"presence"), (s) => { state.presence = s.docs.map((d) => ({ id:d.id, ...d.data() })); renderCallsBoard(); }, () => {});
 
-      // Oszczędzanie odczytów: pobieramy tylko aktywne wezwania (status != "done")
       const activeCallsQ = query(collection(db, "calls"), where("status", "!=", "done"));
       onSnapshot(activeCallsQ, (s) => {
         state.calls = s.docs.map((d) => ({ id: d.id, ...d.data() }));
