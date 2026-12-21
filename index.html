@@ -91,6 +91,11 @@
     @media (min-width: 680px) {
       .form-grid { grid-template-columns: 2fr auto auto; align-items: center; }
     }
+    .photo-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
     .file-btn {
       display: inline-flex;
       align-items: center;
@@ -103,6 +108,12 @@
       font-size: 0.88rem;
       font-weight: 600;
       cursor: pointer;
+      text-align: center;
+    }
+    .file-btn.has-files {
+      border-style: solid;
+      border-color: var(--accent);
+      color: #fde68a;
     }
     .tools-list { display: grid; gap: 10px; }
     .tool-item {
@@ -114,15 +125,27 @@
       flex-direction: column;
       gap: 8px;
     }
-    .tool-top { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+    .tool-top { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; }
     .meta { font-size: 0.82rem; color: var(--muted); }
     .thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
+    .thumb-wrap { position: relative; display: inline-flex; }
     .thumbs img {
       width: 92px;
       height: 92px;
       object-fit: cover;
       border-radius: 8px;
       border: 1px solid var(--border);
+    }
+    .thumb-del {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      padding: 2px 7px;
+      font-size: 0.78rem;
+      border-radius: 999px;
+      background: rgba(15, 20, 26, 0.9);
+      border-color: #7f1d1d;
+      color: #fecaca;
     }
     .log-item {
       padding: 9px 10px;
@@ -146,7 +169,9 @@
       border-radius: 14px;
       padding: 18px;
       width: 100%;
-      max-width: 420px;
+      max-width: 460px;
+      max-height: 90vh;
+      overflow-y: auto;
       display: flex;
       flex-direction: column;
       gap: 12px;
@@ -183,10 +208,12 @@
         <h3 id="selectedMachineTitle" style="margin:0 0 10px;font-size:1rem;">Maszyna: PM 170</h3>
         <form id="addToolForm" class="form-grid">
           <input id="toolNameInput" type="text" placeholder="Wpisz tłocznik" required />
-          <label class="file-btn" for="toolPhotoInput">
-            <span id="photoLabel">Zdjęcia (aparat / galeria)</span>
-          </label>
-          <input id="toolPhotoInput" type="file" accept="image/*" capture="environment" multiple class="hidden" />
+          <div class="photo-actions">
+            <label id="addCameraLabel" class="file-btn" for="addCameraInput">Aparat</label>
+            <input id="addCameraInput" type="file" accept="image/*" capture="environment" class="hidden" />
+            <label id="addGalleryLabel" class="file-btn" for="addGalleryInput">Galeria</label>
+            <input id="addGalleryInput" type="file" accept="image/*" multiple class="hidden" />
+          </div>
           <button class="primary" type="submit">Dodaj tłocznik</button>
         </form>
         <div id="formMsg" class="meta" style="margin-top:8px;"></div>
@@ -218,6 +245,27 @@
     </div>
   </div>
 
+  <div id="editModal" class="modal-backdrop">
+    <div class="modal">
+      <h3 style="margin:0;">Edycja tłocznika</h3>
+      <div id="editMachineMeta" class="meta"></div>
+      <input id="editNameInput" type="text" placeholder="Nazwa tłocznika" required />
+      <div class="meta">Obecne zdjęcia (kliknij × aby usunąć):</div>
+      <div id="editThumbs" class="thumbs"></div>
+      <div class="photo-actions">
+        <label id="editCameraLabel" class="file-btn" for="editCameraInput">Aparat</label>
+        <input id="editCameraInput" type="file" accept="image/*" capture="environment" class="hidden" />
+        <label id="editGalleryLabel" class="file-btn" for="editGalleryInput">Galeria</label>
+        <input id="editGalleryInput" type="file" accept="image/*" multiple class="hidden" />
+      </div>
+      <div id="editMsg" class="meta"></div>
+      <div class="row" style="justify-content:flex-end;">
+        <button id="cancelEditBtn" type="button">Anuluj</button>
+        <button id="saveEditBtn" class="primary" type="button">Zapisz zmiany</button>
+      </div>
+    </div>
+  </div>
+
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
     import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
@@ -238,6 +286,7 @@
 
     const MACHINES = ["PM 170", "PM 172", "PM 226", "PM 236", "PM 329", "PM 382", "PM 381"];
     const TRASH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+    const MAX_PHOTOS = 6;
     const NICK_KEY = "katalog_ustawiaczy_nick_v1";
 
     const app = initializeApp(firebaseConfig);
@@ -248,9 +297,47 @@
     let tools = [];
     let logs = [];
     let nickname = localStorage.getItem(NICK_KEY) || "";
+    let editingToolId = null;
+    let editPhotosDraft = [];
+    let addPendingFiles = [];
+    let editPendingFiles = [];
 
     const el = (id) => document.getElementById(id);
     const norm = (s) => s.trim().toLowerCase().replace(/\s+/g, " ");
+
+    function refreshFileLabels() {
+      const addCamCount = addPendingFiles.filter((x) => x.source === "cam").length;
+      const addGalCount = addPendingFiles.filter((x) => x.source === "gal").length;
+      el("addCameraLabel").textContent = addCamCount ? `Aparat (${addCamCount})` : "Aparat";
+      el("addGalleryLabel").textContent = addGalCount ? `Galeria (${addGalCount})` : "Galeria";
+      el("addCameraLabel").classList.toggle("has-files", addCamCount > 0);
+      el("addGalleryLabel").classList.toggle("has-files", addGalCount > 0);
+
+      const editCamCount = editPendingFiles.filter((x) => x.source === "cam").length;
+      const editGalCount = editPendingFiles.filter((x) => x.source === "gal").length;
+      el("editCameraLabel").textContent = editCamCount ? `Aparat (+${editCamCount})` : "Aparat";
+      el("editGalleryLabel").textContent = editGalCount ? `Galeria (+${editGalCount})` : "Galeria";
+      el("editCameraLabel").classList.toggle("has-files", editCamCount > 0);
+      el("editGalleryLabel").classList.toggle("has-files", editGalCount > 0);
+    }
+
+    function bindPhotoInputs(camInputId, galInputId, targetArr) {
+      el(camInputId).addEventListener("change", (e) => {
+        const files = Array.from(e.target.files || []);
+        files.forEach((file) => targetArr.push({ file, source: "cam" }));
+        e.target.value = "";
+        refreshFileLabels();
+      });
+      el(galInputId).addEventListener("change", (e) => {
+        const files = Array.from(e.target.files || []);
+        files.forEach((file) => targetArr.push({ file, source: "gal" }));
+        e.target.value = "";
+        refreshFileLabels();
+      });
+    }
+
+    bindPhotoInputs("addCameraInput", "addGalleryInput", addPendingFiles);
+    bindPhotoInputs("editCameraInput", "editGalleryInput", editPendingFiles);
 
     function setNick(val) {
       nickname = val.trim();
@@ -269,11 +356,6 @@
     el("saveNickBtn").addEventListener("click", () => {
       if (!el("nickInput").value.trim()) return;
       setNick(el("nickInput").value);
-    });
-
-    el("toolPhotoInput").addEventListener("change", (e) => {
-      const count = e.target.files?.length || 0;
-      el("photoLabel").textContent = count ? `Wybrano zdjęć: ${count}` : "Zdjęcia (aparat / galeria)";
     });
 
     function switchTab(tab) {
@@ -299,204 +381,4 @@
         btn.className = m === currentMachine ? "primary" : "";
         btn.addEventListener("click", () => {
           currentMachine = m;
-          el("selectedMachineTitle").textContent = `Maszyna: ${m}`;
-          renderMachines();
-          renderTools();
-        });
-        grid.appendChild(btn);
-      });
-    }
-
-    function renderTools() {
-      const active = tools.filter((t) => !t.deletedAt && t.machine === currentMachine);
-      const list = el("toolsList");
-      list.innerHTML = active.length ? "" : '<div class="meta">Brak tłoczników na tej maszynie.</div>';
-      active.forEach((t) => {
-        const div = document.createElement("div");
-        div.className = "tool-item";
-        div.innerHTML = `
-          <div class="tool-top">
-            <strong>${escapeHtml(t.name)}</strong>
-            <button class="danger" type="button" data-del="${t.id}">Do kosza</button>
-          </div>
-          <div class="meta">Dodał: ${escapeHtml(t.addedBy || "—")}</div>
-          <div class="thumbs">${(t.photos || []).map((p) => `<img src="${p}" alt="tłocznik" />`).join("")}</div>
-        `;
-        div.querySelector("[data-del]").addEventListener("click", () => moveToTrash(t));
-        list.appendChild(div);
-      });
-
-      const now = Date.now();
-      const trashed = tools.filter((t) => t.deletedAt && (now - t.deletedAt) < TRASH_TTL_MS);
-      const trashList = el("trashList");
-      trashList.innerHTML = trashed.length ? "" : '<div class="meta">Kosz jest pusty.</div>';
-      trashed.forEach((t) => {
-        const div = document.createElement("div");
-        div.className = "tool-item";
-        div.innerHTML = `
-          <div class="tool-top">
-            <strong>${escapeHtml(t.name)} <span class="meta">(${escapeHtml(t.machine)})</span></strong>
-            <div class="row">
-              <button type="button" data-restore="${t.id}">Przywróć</button>
-              <button class="danger" type="button" data-purge="${t.id}">Usuń</button>
-            </div>
-          </div>
-          <div class="meta">Usunął: ${escapeHtml(t.deletedBy || "—")}</div>
-        `;
-        div.querySelector("[data-restore]").addEventListener("click", () => restoreTool(t));
-        div.querySelector("[data-purge]").addEventListener("click", () => purgeTool(t));
-        trashList.appendChild(div);
-      });
-    }
-
-    function renderHistory() {
-      const box = el("historyList");
-      box.innerHTML = logs.length ? "" : '<div class="meta">Brak wpisów w historii.</div>';
-      logs.forEach((l) => {
-        const d = l.createdAt?.toDate ? l.createdAt.toDate().toLocaleString("pl-PL") : "chwila temu";
-        const row = document.createElement("div");
-        row.className = "log-item";
-        row.textContent = `[${d}] ${l.actor || "—"}: ${l.text}`;
-        box.appendChild(row);
-      });
-    }
-
-    function escapeHtml(s) {
-      return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-    }
-
-    async function compressImage(file) {
-      const bitmap = await createImageBitmap(file);
-      const maxSide = 720;
-      const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-      const canvas = document.createElement("canvas");
-      canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-      canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-      canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-      return canvas.toDataURL("image/jpeg", 0.65);
-    }
-
-    async function addLog(text) {
-      const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      await setDoc(doc(db, "activity_log", id), {
-        actor: nickname || "Anonim",
-        text,
-        createdAt: serverTimestamp()
-      });
-    }
-
-    el("addToolForm").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      if (!nickname) { openNickModal(); return; }
-      const rawName = el("toolNameInput").value.trim();
-      if (!rawName) return;
-
-      const duplicate = tools.some((t) => !t.deletedAt && t.machine === currentMachine && norm(t.name) === norm(rawName));
-      if (duplicate) {
-        el("formMsg").textContent = "Taki tłocznik już istnieje na tej maszynie.";
-        return;
-      }
-
-      el("formMsg").textContent = "Zapisywanie...";
-      const files = Array.from(el("toolPhotoInput").files || []).slice(0, 3);
-      const photos = [];
-      for (const f of files) {
-        photos.push(await compressImage(f));
-      }
-
-      const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      await setDoc(doc(db, "tools", id), {
-        machine: currentMachine,
-        name: rawName,
-        nameNorm: norm(rawName),
-        addedBy: nickname,
-        photos,
-        deletedAt: null,
-        deletedBy: null,
-        updatedAt: Date.now()
-      });
-      await addLog(`dodał tłocznik "${rawName}" na ${currentMachine}`);
-      el("toolNameInput").value = "";
-      el("toolPhotoInput").value = "";
-      el("photoLabel").textContent = "Zdjęcia (aparat / galeria)";
-      el("formMsg").textContent = "Zapisano w bazie.";
-    });
-
-    async function moveToTrash(t) {
-      if (!nickname) { openNickModal(); return; }
-      await updateDoc(doc(db, "tools", t.id), { deletedAt: Date.now(), deletedBy: nickname });
-      await addLog(`przeniósł "${t.name}" (${t.machine}) do kosza`);
-    }
-
-    async function restoreTool(t) {
-      if (!nickname) { openNickModal(); return; }
-      await updateDoc(doc(db, "tools", t.id), { deletedAt: null, deletedBy: null });
-      await addLog(`przywrócił "${t.name}" (${t.machine}) z kosza`);
-    }
-
-    async function purgeTool(t) {
-      if (!nickname) { openNickModal(); return; }
-      await deleteDoc(doc(db, "tools", t.id));
-      await addLog(`trwale usunął "${t.name}" (${t.machine})`);
-    }
-
-    el("exportJsonBtn").addEventListener("click", () => {
-      const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), tools }, null, 2)], { type: "application/json" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "katalog-ustawiaczy-backup.json";
-      a.click();
-    });
-
-    el("importJsonBtn").addEventListener("click", () => el("importJsonInput").click());
-    el("importJsonInput").addEventListener("change", async (e) => {
-      const file = e.target.files?.[0];
-      if (!file) return;
-      const data = JSON.parse(await file.text());
-      for (const t of (data.tools || [])) {
-        if (!t?.id || !t?.name || !MACHINES.includes(t.machine)) continue;
-        await setDoc(doc(db, "tools", String(t.id)), {
-          machine: t.machine,
-          name: String(t.name),
-          nameNorm: norm(String(t.name)),
-          addedBy: t.addedBy || nickname || "Import",
-          photos: Array.isArray(t.photos) ? t.photos.slice(0, 3) : [],
-          deletedAt: t.deletedAt || null,
-          deletedBy: t.deletedBy || null,
-          updatedAt: Date.now()
-        }, { merge: true });
-      }
-      await addLog(`zaimportował kopię JSON (${(data.tools || []).length} pozycji)`);
-      e.target.value = "";
-    });
-
-    renderMachines();
-    if (!nickname) openNickModal();
-    else el("nickBadge").textContent = nickname;
-
-    onAuthStateChanged(auth, (user) => {
-      if (!user) return;
-      el("connStatus").textContent = "Połączono z Firestore (na żywo)";
-      el("connStatus").className = "status ok";
-
-      onSnapshot(collection(db, "tools"), (snap) => {
-        tools = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        renderTools();
-      }, (err) => {
-        el("connStatus").textContent = `Błąd bazy: ${err.code}`;
-        el("connStatus").className = "status err";
-      });
-
-      onSnapshot(query(collection(db, "activity_log"), orderBy("createdAt", "desc"), limit(80)), (snap) => {
-        logs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        renderHistory();
-      });
-    });
-
-    signInAnonymously(auth).catch((err) => {
-      el("connStatus").textContent = `Auth: ${err.code} (włącz Anonymous w Firebase)`;
-      el("connStatus").className = "status err";
-    });
-  </script>
-</body>
-</html>
+          el("selectedMachineTitle").textContent =
