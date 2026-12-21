@@ -117,7 +117,6 @@
     </div>
 
     <section id="viewCatalog">
-      <!-- Wezwania i lokalizacja ustawiaczy -->
       <div class="card">
         <div class="tool-top" style="margin-bottom:8px;">
           <h3 class="section-title" style="margin:0;">Wezwania ustawiacza</h3>
@@ -160,7 +159,6 @@
         </div>
       </div>
 
-      <!-- Wyróżnione wyszukiwanie narzędzia -->
       <div class="card search-card">
         <h3 class="section-title">Wyszukiwanie narzędzia <span class="badge open">po cyfrach</span></h3>
         <div class="search-row">
@@ -170,7 +168,6 @@
         <div id="searchResults" class="search-results"></div>
       </div>
 
-      <!-- Wybór maszyny do zapisu tłocznika -->
       <div class="card">
         <h3 class="section-title">Wybierz maszynę do zapisu tłocznika</h3>
         <div id="machinesGrid" class="machines"></div>
@@ -211,7 +208,6 @@
       <div id="historyList"></div>
     </section>
 
-    <!-- Raport i ranking wyłącznie dla użytkownika Kazek -->
     <section id="viewReport" class="hidden">
       <div class="card">
         <h3 class="section-title">Ranking miesięczny ustawiaczy <span class="badge taken">Tylko dla: Kazek</span></h3>
@@ -234,7 +230,6 @@
     </section>
   </main>
 
-  <!-- Profil: ksywka, rola, PIN, maszyna -->
   <div id="profileModal" class="modal-backdrop">
     <div class="modal">
       <h3 style="margin:0;">Twój profil na hali</h3>
@@ -250,12 +245,13 @@
       <input id="pinInput" type="password" inputmode="numeric" maxlength="8" />
       <label class="meta" for="machineSelect">Przypisana maszyna</label>
       <select id="machineSelect"></select>
+      <label class="meta" for="ntfyTopicInput">Kanał powiadomień ntfy (dla ekranu blokady)</label>
+      <input id="ntfyTopicInput" type="text" maxlength="64" placeholder="np. ustawiacze-pm-k4m9x2" />
       <div id="profileErr" class="meta" style="color:var(--danger);"></div>
       <button id="saveProfileBtn" class="primary" type="button">Zaloguj i zapisz profil</button>
     </div>
   </div>
 
-  <!-- Alarm wezwania dla ustawiacza -->
   <div id="alarmModal" class="modal-backdrop">
     <div class="modal alarm-modal">
       <h3 id="alarmTitle" style="margin:0;color:#fde68a;">Nowe wezwanie ustawiacza</h3>
@@ -268,7 +264,6 @@
     </div>
   </div>
 
-  <!-- Edycja tłocznika -->
   <div id="editModal" class="modal-backdrop">
     <div class="modal">
       <h3 style="margin:0;">Edycja tłocznika</h3>
@@ -290,7 +285,6 @@
     </div>
   </div>
 
-  <!-- Notatki -->
   <div id="notesModal" class="modal-backdrop">
     <div class="modal">
       <div class="tool-top">
@@ -311,7 +305,6 @@
     </div>
   </div>
 
-  <!-- Lightbox -->
   <div id="lightboxModal" class="modal-backdrop">
     <div class="modal lightbox-modal">
       <div class="tool-top">
@@ -330,6 +323,7 @@
     const MACHINES = ["PM 170", "PM 172", "PM 226", "PM 236", "PM 329", "PM 382", "PM 381"];
     const SETTER_ANY_MACHINE = "Ustawiacz (wszystkie maszyny)";
     const ROLE_PINS = { operator: "0000", setter: "1111" };
+    const DEFAULT_NTFY_TOPIC = "ustawiacze-pm-k4m9x2";
     const MAX_PHOTOS = 6;
     const TRASH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
     const PROFILE_KEY = "katalog_ustawiaczy_profile_v2";
@@ -349,8 +343,9 @@
       try {
         const p = JSON.parse(localStorage.getItem(PROFILE_KEY) || "null") || {};
         const role = p.role === "setter" ? "setter" : "operator";
-        return p.pin === ROLE_PINS[role] ? { nick: p.nick || "", role, machine: p.machine || MACHINES[0], authOk: true } : { nick: "", role: "operator", machine: MACHINES[0], authOk: false };
-      } catch { return { nick: "", role: "operator", machine: MACHINES[0], authOk: false }; }
+        const ntfyTopic = String(p.ntfyTopic || DEFAULT_NTFY_TOPIC || "").trim();
+        return p.pin === ROLE_PINS[role] ? { nick: p.nick || "", role, machine: p.machine || MACHINES[0], ntfyTopic, authOk: true } : { nick: "", role: "operator", machine: MACHINES[0], ntfyTopic, authOk: false };
+      } catch { return { nick: "", role: "operator", machine: MACHINES[0], ntfyTopic: DEFAULT_NTFY_TOPIC, authOk: false }; }
     })();
 
     const state = {
@@ -360,6 +355,7 @@
         nick: savedProfile.nick || "",
         role: savedProfile.role,
         machine: savedProfile.machine || MACHINES[0],
+        ntfyTopic: savedProfile.ntfyTopic || "",
         authOk: Boolean(savedProfile.authOk && savedProfile.nick)
       },
       soundEnabled: localStorage.getItem(SOUND_KEY) !== "0",
@@ -371,6 +367,31 @@
       notesToolId: null, editNoteId: null, lbPhotos: [], lbIdx: 0,
       dbReady: false, api: null
     };
+
+    async function sendNtfyPush({ machine, type, callerNick }) {
+      const topic = (state.profile.ntfyTopic || DEFAULT_NTFY_TOPIC || "").trim();
+      if (!topic) {
+        el("callMsg").textContent = "Brak tematu ntfy.";
+        return;
+      }
+      try {
+        const res = await fetch(`https://ntfy.sh/${encodeURIComponent(topic)}`, {
+          method: "POST",
+          body: `${machine} | ${type} | Wzywa: ${callerNick}`,
+          headers: {
+            "Title": `Wezwanie ${machine}`,
+            "Priority": "urgent"
+          }
+        });
+        if (!res.ok) {
+          el("callMsg").textContent = `Firestore OK, ale ntfy zwrocilo blad ${res.status}.`;
+          return;
+        }
+        el("callMsg").textContent = `Wyslano do Firestore i ntfy (${topic}).`;
+      } catch (err) {
+        el("callMsg").textContent = `Firestore OK, blad wysylki ntfy: ${err.message || err}`;
+      }
+    }
 
     function setStatus(txt, cls = "") {
       el("connStatus").textContent = txt;
@@ -446,6 +467,7 @@
       el("pinInput").value = "";
       populateMachineSelect(el("roleSelect").value);
       el("machineSelect").value = state.profile.machine || MACHINES[0];
+      el("ntfyTopicInput").value = state.profile.ntfyTopic || DEFAULT_NTFY_TOPIC || "";
       el("profileErr").textContent = "";
       el("profileModal").classList.add("show");
       el("nickInput").focus();
@@ -458,20 +480,20 @@
       const role = el("roleSelect").value === "setter" ? "setter" : "operator";
       const pin = el("pinInput").value.trim();
       const machine = el("machineSelect").value || MACHINES[0];
+      const ntfyTopic = (el("ntfyTopicInput").value || DEFAULT_NTFY_TOPIC || "").trim();
       if (!nick) { el("profileErr").textContent = "Podaj ksywkę."; return; }
       if (pin !== ROLE_PINS[role]) {
         el("profileErr").textContent = `Nieprawidłowy PIN dla roli ${roleLabel(role)}.`;
         return;
       }
-      state.profile = { nick, role, machine, authOk: true };
-      localStorage.setItem(PROFILE_KEY, JSON.stringify({ nick, role, machine, pin }));
+      state.profile = { nick, role, machine, ntfyTopic, authOk: true };
+      localStorage.setItem(PROFILE_KEY, JSON.stringify({ nick, role, machine, ntfyTopic, pin }));
       el("profileModal").classList.remove("show");
       renderProfileUI();
       renderCallsBoard();
       if (isKazek()) state.api?.loadReports();
     };
 
-    // Alarm dźwiękowy i wibracja
     function playAlarmBeep() {
       if (!state.soundEnabled) return;
       try {
@@ -924,8 +946,8 @@
           machine, type, callerNick: state.profile.nick, callerRole: "operator",
           status: "open", acceptedByNick: null, acceptedByRole: null, acceptedAt: null, doneAt: null, createdAt: Date.now()
         });
+        await sendNtfyPush({ machine, type, callerNick: state.profile.nick });
         await addLog(`wezwał ustawiacza (${type}) na ${machine}`);
-        el("callMsg").textContent = `Wysłano: ${type} (${machine}).`;
       },
       acceptCall: async (call) => {
         if (!isSetter()) return;
