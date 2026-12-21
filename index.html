@@ -9,20 +9,22 @@
     :root {
       --bg: #0b1016; --panel: #141c24; --panel-2: #1c2631;
       --text: #f1f5f9; --muted: #94a3b8; --accent: #f59e0b;
-      --accent-2: #d97706; --danger: #ef4444; --ok: #22c55e; --border: #2a3746;
+      --accent-2: #d97706; --danger: #ef4444; --ok: #22c55e; --info: #38bdf8; --border: #2a3746;
     }
     * { box-sizing: border-box; }
-    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding-bottom: 40px; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding-bottom: 44px; }
     header { position: sticky; top: 0; z-index: 20; background: rgba(11,16,22,.96); border-bottom: 1px solid var(--border); padding: 10px 14px; display: flex; gap: 10px; align-items: center; justify-content: space-between; }
     .brand { font-weight: 700; font-size: 1rem; }
     .status { font-size: .76rem; color: var(--muted); }
     .status.ok { color: var(--ok); }
     .status.err { color: var(--danger); }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    button, input, textarea { border-radius: 10px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); padding: 9px 12px; font-size: .92rem; font-family: inherit; }
+    button, input, select, textarea { border-radius: 10px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); padding: 9px 12px; font-size: .92rem; font-family: inherit; }
     textarea { resize: vertical; min-height: 76px; width: 100%; }
     button { cursor: pointer; font-weight: 600; white-space: nowrap; }
     button.primary { background: var(--accent); color: #111; border-color: var(--accent-2); }
+    button.ok { background: #143622; border-color: #166534; color: #bbf7d0; }
+    button.info { background: #102a43; border-color: #0369a1; color: #bae6fd; }
     button.danger { background: #3a161a; border-color: #7f1d1d; color: #fecaca; }
     button.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
     main { max-width: 960px; margin: 0 auto; padding: 12px 14px; }
@@ -31,6 +33,17 @@
     @media (max-width: 420px) { .machines { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     .machines button { padding: 10px 6px; font-size: .88rem; }
     .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+    .call-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+    @media (min-width: 680px) { .call-grid { grid-template-columns: repeat(3, 1fr); } }
+    .call-board { display: grid; gap: 8px; margin-top: 10px; }
+    .call-item { background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .call-item.open { border-color: var(--accent); }
+    .call-item.taken { border-color: var(--info); }
+    .presence-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-top: 8px; }
+    .presence-box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; font-size: .88rem; }
+    .badge { display: inline-block; font-size: .74rem; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); }
+    .badge.open { border-color: var(--accent); color: #fde68a; }
+    .badge.taken { border-color: var(--info); color: #bae6fd; }
     .search-row { display: flex; gap: 8px; }
     .search-row input { flex: 1; }
     .search-results { display: grid; gap: 8px; margin-top: 10px; }
@@ -59,9 +72,10 @@
     .thumb-del { position: absolute; top: 6px; right: 6px; padding: 3px 8px; font-size: .8rem; border-radius: 999px; background: rgba(15,20,26,.92); border-color: #7f1d1d; color: #fecaca; }
     .note-box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
     .log-item { padding: 9px 10px; border-bottom: 1px solid var(--border); font-size: .88rem; }
-    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.82); display: none; align-items: center; justify-content: center; padding: 14px; z-index: 50; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.84); display: none; align-items: center; justify-content: center; padding: 14px; z-index: 60; }
     .modal-backdrop.show { display: flex; }
     .modal { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px; width: 100%; max-width: 520px; max-height: 92vh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+    .alarm-modal { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(245,158,11,.35); }
     .lightbox-modal { max-width: 920px; background: #0b1016; }
     .lightbox-img { width: 100%; max-height: 70vh; object-fit: contain; border-radius: 10px; background: #05080c; }
     .hidden { display: none; }
@@ -74,8 +88,8 @@
       <div id="connStatus" class="status">Łączenie z bazą...</div>
     </div>
     <div class="row">
-      <span id="nickBadge" class="meta">Kazek</span>
-      <button id="changeNickBtn" type="button">Zmień</button>
+      <span id="profileBadge" class="meta">Nie ustawiono</span>
+      <button id="changeProfileBtn" type="button">Zmień</button>
     </div>
   </header>
 
@@ -90,6 +104,39 @@
     </div>
 
     <section id="viewCatalog">
+      <!-- Wezwania i lokalizacja ustawiaczy -->
+      <div class="card">
+        <div class="tool-top" style="margin-bottom:8px;">
+          <h3 id="callSectionTitle" style="margin:0;font-size:1rem;">Wezwania ustawiacza</h3>
+          <div class="row">
+            <button id="soundToggleBtn" type="button">Alarm: WŁ</button>
+          </div>
+        </div>
+
+        <div id="operatorCallPanel">
+          <div class="meta" style="margin-bottom:8px;">
+            Wysyłasz wezwanie dla swojej przypisanej maszyny: <strong id="callerMachineLabel">—</strong>
+          </div>
+          <div class="call-grid">
+            <button class="primary" type="button" data-call-type="Przezbrojenie">Przezbrojenie</button>
+            <button class="info" type="button" data-call-type="Wymiana Materiału">Wymiana Materiału</button>
+            <button class="danger" type="button" data-call-type="Problemy produkcyjne">Problemy produkcyjne</button>
+          </div>
+          <div id="callMsg" class="meta" style="margin-top:8px;"></div>
+          <div id="myCallsBox" class="call-board"></div>
+        </div>
+
+        <div id="setterCallsPanel" class="hidden">
+          <div class="meta" style="margin-bottom:8px;">Kolejka wezwań (widoczna tylko dla ustawiaczy):</div>
+          <div id="setterCallsList" class="call-board"></div>
+        </div>
+
+        <div style="margin-top:12px;">
+          <div class="meta">Gdzie aktualnie są ustawiacze:</div>
+          <div id="settersPresence" class="presence-grid"></div>
+        </div>
+      </div>
+
       <div class="card">
         <div class="search-row">
           <input id="searchDigitsInput" type="search" inputmode="numeric" placeholder="Szukaj po cyfrach (np. 170, 452)..." />
@@ -133,14 +180,39 @@
     </section>
   </main>
 
-  <div id="nickModal" class="modal-backdrop">
+  <!-- Profil: ksywka, rola, maszyna -->
+  <div id="profileModal" class="modal-backdrop">
     <div class="modal">
-      <h3 style="margin:0;">Podaj swoją ksywkę</h3>
-      <input id="nickInput" type="text" placeholder="np. Kazek" maxlength="32" />
-      <button id="saveNickBtn" class="primary" type="button">Zapisz i wejdź</button>
+      <h3 style="margin:0;">Twój profil na hali</h3>
+      <div class="meta">Wybierz ksywkę, rolę oraz maszynę (dla ustawiacza dostępny tryb wszystkich maszyn).</div>
+      <label class="meta" for="nickInput">Ksywka</label>
+      <input id="nickInput" type="text" placeholder="np. Paweł, Kazek, Łukasz" maxlength="32" />
+      <label class="meta" for="roleSelect">Rola</label>
+      <select id="roleSelect">
+        <option value="operator">Operator</option>
+        <option value="setter">Ustawiacz</option>
+      </select>
+      <label class="meta" for="machineSelect">Przypisana maszyna</label>
+      <select id="machineSelect"></select>
+      <div id="profileErr" class="meta" style="color:var(--danger);"></div>
+      <button id="saveProfileBtn" class="primary" type="button">Zapisz profil</button>
     </div>
   </div>
 
+  <!-- Alarm wezwania dla ustawiacza -->
+  <div id="alarmModal" class="modal-backdrop">
+    <div class="modal alarm-modal">
+      <h3 id="alarmTitle" style="margin:0;color:#fde68a;">Nowe wezwanie ustawiacza</h3>
+      <div id="alarmDetails" style="font-size:1rem;"></div>
+      <div id="alarmTime" class="meta"></div>
+      <div class="row" style="justify-content:flex-end;">
+        <button id="muteAlarmBtn" type="button">Wycisz dźwięk</button>
+        <button id="acceptAlarmBtn" class="ok" type="button">Podejmuję wezwanie</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Edycja tłocznika -->
   <div id="editModal" class="modal-backdrop">
     <div class="modal">
       <h3 style="margin:0;">Edycja tłocznika</h3>
@@ -162,6 +234,7 @@
     </div>
   </div>
 
+  <!-- Notatki -->
   <div id="notesModal" class="modal-backdrop">
     <div class="modal">
       <div class="tool-top">
@@ -182,6 +255,7 @@
     </div>
   </div>
 
+  <!-- Lightbox -->
   <div id="lightboxModal" class="modal-backdrop">
     <div class="modal lightbox-modal">
       <div class="tool-top">
@@ -198,18 +272,34 @@
 
   <script>
     const MACHINES = ["PM 170", "PM 172", "PM 226", "PM 236", "PM 329", "PM 382", "PM 381"];
+    const SETTER_ANY_MACHINE = "Ustawiacz (wszystkie maszyny)";
     const MAX_PHOTOS = 6;
     const TRASH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-    const NICK_KEY = "katalog_ustawiaczy_nick_v1";
+    const PROFILE_KEY = "katalog_ustawiaczy_profile_v1";
+    const SOUND_KEY = "katalog_ustawiaczy_sound_v1";
     const el = (id) => document.getElementById(id);
     const norm = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
     const digitsOnly = (s) => String(s || "").replace(/\D+/g, "");
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
     const fmtDate = (ts) => ts ? new Date(ts).toLocaleString("pl-PL", {day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}) : "brak daty";
 
+    const savedProfile = (() => {
+      try { return JSON.parse(localStorage.getItem(PROFILE_KEY) || "null") || {}; } catch { return {}; }
+    })();
+
     const state = {
-      machine: MACHINES[0], tools: [], logs: [],
-      nick: localStorage.getItem(NICK_KEY) || "",
+      machine: MACHINES.includes(savedProfile.machine) ? savedProfile.machine : MACHINES[0],
+      tools: [], logs: [], calls: [],
+      profile: {
+        nick: savedProfile.nick || "",
+        role: savedProfile.role === "setter" ? "setter" : "operator",
+        machine: savedProfile.machine || MACHINES[0]
+      },
+      soundEnabled: localStorage.getItem(SOUND_KEY) !== "0",
+      seenCallIds: new Set(),
+      alarmQueue: [],
+      activeAlarmCall: null,
+      alarmTimer: null,
       expandedIds: new Set(),
       editId: null, editPhotos: [], addFiles: [], editFiles: [],
       notesToolId: null, editNoteId: null, lbPhotos: [], lbIdx: 0,
@@ -220,6 +310,192 @@
       el("connStatus").textContent = txt;
       el("connStatus").className = "status " + cls;
     }
+
+    function roleLabel(role) { return role === "setter" ? "Ustawiacz" : "Operator"; }
+
+    function populateMachineSelect(role) {
+      const sel = el("machineSelect");
+      const prev = sel.value || state.profile.machine;
+      sel.innerHTML = "";
+      if (role === "setter") {
+        const opt = document.createElement("option");
+        opt.value = SETTER_ANY_MACHINE;
+        opt.textContent = SETTER_ANY_MACHINE;
+        sel.appendChild(opt);
+      }
+      MACHINES.forEach((m) => {
+        const opt = document.createElement("option");
+        opt.value = m; opt.textContent = m;
+        sel.appendChild(opt);
+      });
+      sel.value = Array.from(sel.options).some((o) => o.value === prev) ? prev : MACHINES[0];
+    }
+
+    function renderProfileUI() {
+      const hasNick = Boolean(state.profile.nick);
+      el("profileBadge").textContent = hasNick
+        ? `${state.profile.nick} · ${roleLabel(state.profile.role)} · ${state.profile.machine}`
+        : "Nie ustawiono";
+      el("callerMachineLabel").textContent = state.profile.machine || MACHINES[0];
+      const isSetter = state.profile.role === "setter";
+      el("operatorCallPanel").classList.toggle("hidden", isSetter);
+      el("setterCallsPanel").classList.toggle("hidden", !isSetter);
+      el("soundToggleBtn").textContent = state.soundEnabled ? "Alarm: WŁ" : "Alarm: WYŁ";
+      if (MACHINES.includes(state.profile.machine)) {
+        state.machine = state.profile.machine;
+        el("selectedMachineTitle").textContent = "Maszyna: " + state.machine;
+        renderMachines();
+        renderTools();
+      }
+    }
+
+    function openProfileModal() {
+      el("nickInput").value = state.profile.nick || "";
+      el("roleSelect").value = state.profile.role || "operator";
+      populateMachineSelect(el("roleSelect").value);
+      el("machineSelect").value = state.profile.machine || MACHINES[0];
+      el("profileErr").textContent = "";
+      el("profileModal").classList.add("show");
+      el("nickInput").focus();
+    }
+
+    el("roleSelect").onchange = () => populateMachineSelect(el("roleSelect").value);
+    el("changeProfileBtn").onclick = openProfileModal;
+    el("saveProfileBtn").onclick = async () => {
+      const nick = el("nickInput").value.trim();
+      const role = el("roleSelect").value === "setter" ? "setter" : "operator";
+      const machine = el("machineSelect").value || MACHINES[0];
+      if (!nick) { el("profileErr").textContent = "Podaj ksywkę."; return; }
+      state.profile = { nick, role, machine };
+      localStorage.setItem(PROFILE_KEY, JSON.stringify(state.profile));
+      el("profileModal").classList.remove("show");
+      renderProfileUI();
+      renderCallsBoard();
+      if (state.api?.syncPresence) await state.api.syncPresence();
+    };
+
+    // Alarm dźwiękowy i wibracja
+    function playAlarmBeep() {
+      if (!state.soundEnabled) return;
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        const ctx = new Ctx();
+        const now = ctx.currentTime;
+        [0, 0.24, 0.48].forEach((offset) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(880, now + offset);
+          gain.gain.setValueAtTime(0.18, now + offset);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.18);
+          osc.connect(gain); gain.connect(ctx.destination);
+          osc.start(now + offset); osc.stop(now + offset + 0.2);
+        });
+        setTimeout(() => ctx.close().catch(() => {}), 1000);
+      } catch {}
+    }
+
+    function stopAlarmLoop() {
+      if (state.alarmTimer) { clearInterval(state.alarmTimer); state.alarmTimer = null; }
+    }
+
+    function triggerAlarmForCall(call) {
+      if (navigator.vibrate) navigator.vibrate([400, 180, 400, 180, 600]);
+      playAlarmBeep();
+      state.activeAlarmCall = call;
+      el("alarmTitle").textContent = `Wezwanie: ${call.type}`;
+      el("alarmDetails").innerHTML = `<strong>${esc(call.callerNick)}</strong> (Operator) wzywa na <strong>${esc(call.machine)}</strong>`;
+      el("alarmTime").textContent = `Wysłano: ${fmtDate(call.createdAt)}`;
+      el("alarmModal").classList.add("show");
+      stopAlarmLoop();
+      state.alarmTimer = setInterval(() => {
+        if (!state.activeAlarmCall) return stopAlarmLoop();
+        if (navigator.vibrate) navigator.vibrate([300, 200, 300]);
+        playAlarmBeep();
+      }, 4500);
+    }
+
+    el("soundToggleBtn").onclick = () => {
+      state.soundEnabled = !state.soundEnabled;
+      localStorage.setItem(SOUND_KEY, state.soundEnabled ? "1" : "0");
+      renderProfileUI();
+    };
+    el("muteAlarmBtn").onclick = () => { stopAlarmLoop(); };
+    el("acceptAlarmBtn").onclick = async () => {
+      const call = state.activeAlarmCall;
+      stopAlarmLoop();
+      el("alarmModal").classList.remove("show");
+      state.activeAlarmCall = null;
+      if (call && state.api?.acceptCall) await state.api.acceptCall(call);
+    };
+
+    function renderCallsBoard() {
+      const activeCalls = state.calls.filter((c) => c.status !== "done").sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+      // Tablica "Gdzie są ustawiacze" widoczna dla każdego
+      const settersMap = new Map();
+      activeCalls.filter((c) => c.status === "accepted" && c.acceptedByNick).forEach((c) => {
+        const existing = settersMap.get(c.acceptedByNick);
+        if (!existing || (c.acceptedAt || 0) > (existing.acceptedAt || 0)) settersMap.set(c.acceptedByNick, c);
+      });
+      const presBox = el("settersPresence");
+      if (!settersMap.size) {
+        presBox.innerHTML = '<div class="presence-box meta">Żaden ustawiacz nie ma teraz podjętego wezwania.</div>';
+      } else {
+        presBox.innerHTML = Array.from(settersMap.values()).map((c) => `
+          <div class="presence-box">
+            <strong>${esc(c.acceptedByNick)}</strong> <span class="badge taken">Ustawiacz</span>
+            <div style="margin-top:4px;">Na <strong>${esc(c.machine)}</strong> · ${esc(c.type)}</div>
+          </div>
+        `).join("");
+      }
+
+      if (state.profile.role === "setter") {
+        const list = el("setterCallsList");
+        if (!activeCalls.length) {
+          list.innerHTML = '<div class="meta">Brak aktywnych wezwań.</div>';
+          return;
+        }
+        list.innerHTML = "";
+        activeCalls.forEach((c) => {
+          const d = document.createElement("div");
+          d.className = "call-item " + (c.status === "accepted" ? "taken" : "open");
+          const badge = c.status === "accepted"
+            ? `<span class="badge taken">Podjęte: ${esc(c.acceptedByNick || "—")}</span>`
+            : `<span class="badge open">Oczekuje</span>`;
+          const actions = c.status === "open"
+            ? `<button class="ok" type="button" data-accept>Podejmuję</button>`
+            : `<button class="primary" type="button" data-finish>Zakończone</button>`;
+          d.innerHTML = `
+            <div>
+              <strong>${esc(c.machine)}</strong> · <span>${esc(c.type)}</span> ${badge}
+              <div class="meta">Wzywa: ${esc(c.callerNick)} · ${fmtDate(c.createdAt)}</div>
+            </div>
+            <div class="row">${actions}</div>`;
+          if (d.querySelector("[data-accept]")) d.querySelector("[data-accept]").onclick = () => state.api?.acceptCall(c);
+          if (d.querySelector("[data-finish]")) d.querySelector("[data-finish]").onclick = () => state.api?.finishCall(c);
+          list.appendChild(d);
+        });
+      } else {
+        const mine = activeCalls.filter((c) => c.callerNick === state.profile.nick || c.machine === state.profile.machine);
+        const box = el("myCallsBox");
+        if (!mine.length) { box.innerHTML = ""; return; }
+        box.innerHTML = mine.map((c) => {
+          const info = c.status === "accepted"
+            ? `<span class="badge taken">Podjął: ${esc(c.acceptedByNick)} (Ustawiacz)</span>`
+            : `<span class="badge open">Oczekuje na ustawiacza</span>`;
+          return `<div class="call-item ${c.status}"><div><strong>${esc(c.type)}</strong> · ${esc(c.machine)} ${info}</div><span class="meta">${fmtDate(c.createdAt)}</span></div>`;
+        }).join("");
+      }
+    }
+
+    document.querySelectorAll("[data-call-type]").forEach((btn) => {
+      btn.onclick = () => {
+        if (!state.profile.nick) return openProfileModal();
+        state.api?.sendCall(btn.dataset.callType);
+      };
+    });
 
     function renderMachines() {
       const g = el("machinesGrid"); g.innerHTML = "";
@@ -343,7 +619,7 @@
         };
         d.querySelectorAll("[data-i]").forEach((img) => img.onclick = () => openLightbox(photos, Number(img.dataset.i)));
         d.querySelector("[data-n]").onclick = () => {
-          if (!state.nick) return openNick();
+          if (!state.profile.nick) return openProfileModal();
           state.notesToolId = t.id; state.editNoteId = null; el("noteTextInput").value = "";
           el("notesTitle").textContent = "Notatki — " + t.name; el("notesMeta").textContent = "Maszyna: " + t.machine;
           el("noteEditingHint").textContent = "Tryb: nowa notatka"; el("saveNoteBtn").textContent = "Dodaj notatkę";
@@ -351,7 +627,7 @@
           renderNotesList(); el("notesModal").classList.add("show");
         };
         d.querySelector("[data-e]").onclick = () => {
-          if (!state.nick) return openNick();
+          if (!state.profile.nick) return openProfileModal();
           state.editId = t.id; state.editPhotos = [...photos]; state.editFiles = [];
           el("editMachineMeta").textContent = `Maszyna: ${t.machine} · Dodał: ${t.addedBy || "—"}`;
           el("editNameInput").value = t.name; el("editMsg").textContent = "";
@@ -397,9 +673,6 @@
       ["tabCatalog","tabTrash","tabHistory"].forEach((id, i) => el(id).classList.toggle("active", ["catalog","trash","history"][i] === tab));
     }
 
-    function openNick() { el("nickInput").value = state.nick; el("nickModal").classList.add("show"); }
-    el("changeNickBtn").onclick = openNick;
-    el("saveNickBtn").onclick = () => { if (!el("nickInput").value.trim()) return; state.nick = el("nickInput").value.trim(); localStorage.setItem(NICK_KEY, state.nick); el("nickBadge").textContent = state.nick; el("nickModal").classList.remove("show"); };
     el("tabCatalog").onclick = () => switchTab("catalog");
     el("tabTrash").onclick = () => switchTab("trash");
     el("tabHistory").onclick = () => switchTab("history");
@@ -423,8 +696,8 @@
       return c.toDataURL("image/jpeg", 0.65);
     }
 
-    renderMachines(); refreshLabels();
-    if (!state.nick) openNick(); else el("nickBadge").textContent = state.nick;
+    renderMachines(); refreshLabels(); renderProfileUI(); renderCallsBoard();
+    if (!state.profile.nick) openProfileModal();
   </script>
 
   <script type="module">
@@ -443,23 +716,67 @@
     });
     const auth = getAuth(app);
     const db = getFirestore(app);
-    const addLog = (text) => setDoc(doc(db, "activity_log", `${Date.now()}_${Math.random().toString(36).slice(2,7)}`), { actor: state.nick || "Anonim", text, createdAt: serverTimestamp() });
+    const addLog = (text) => setDoc(doc(db, "activity_log", `${Date.now()}_${Math.random().toString(36).slice(2,7)}`), {
+      actor: state.profile.nick ? `${state.profile.nick} (${roleLabel(state.profile.role)})` : "Anonim",
+      text,
+      createdAt: serverTimestamp()
+    });
+
+    let initialCallsLoaded = false;
 
     state.api = {
-      moveTrash: async (t) => { if (!state.nick) return openNick(); await updateDoc(doc(db,"tools",t.id),{deletedAt:Date.now(),deletedBy:state.nick}); await addLog(`przeniósł "${t.name}" (${t.machine}) do kosza`); },
-      restore: async (t) => { if (!state.nick) return openNick(); await updateDoc(doc(db,"tools",t.id),{deletedAt:null,deletedBy:null}); await addLog(`przywrócił "${t.name}" (${t.machine}) z kosza`); },
-      purge: async (t) => { if (!state.nick) return openNick(); await deleteDoc(doc(db,"tools",t.id)); await addLog(`trwale usunął "${t.name}" (${t.machine})`); }
+      moveTrash: async (t) => { if (!state.profile.nick) return openProfileModal(); await updateDoc(doc(db,"tools",t.id),{deletedAt:Date.now(),deletedBy:state.profile.nick}); await addLog(`przeniósł "${t.name}" (${t.machine}) do kosza`); },
+      restore: async (t) => { if (!state.profile.nick) return openProfileModal(); await updateDoc(doc(db,"tools",t.id),{deletedAt:null,deletedBy:null}); await addLog(`przywrócił "${t.name}" (${t.machine}) z kosza`); },
+      purge: async (t) => { if (!state.profile.nick) return openProfileModal(); await deleteDoc(doc(db,"tools",t.id)); await addLog(`trwale usunął "${t.name}" (${t.machine})`); },
+      sendCall: async (type) => {
+        const machine = MACHINES.includes(state.profile.machine) ? state.profile.machine : state.machine;
+        const recentDup = state.calls.find((c) => c.status !== "done" && c.machine === machine && c.type === type && (Date.now() - (c.createdAt || 0)) < 25000);
+        if (recentDup) { el("callMsg").textContent = "To wezwanie zostało już wysłane przed chwilą."; return; }
+        const id = `${Date.now()}_${Math.random().toString(36).slice(2,7)}`;
+        await setDoc(doc(db, "calls", id), {
+          machine,
+          type,
+          callerNick: state.profile.nick,
+          callerRole: "operator",
+          status: "open",
+          acceptedByNick: null,
+          acceptedByRole: null,
+          acceptedAt: null,
+          doneAt: null,
+          createdAt: Date.now()
+        });
+        await addLog(`wezwał ustawiacza (${type}) na ${machine}`);
+        el("callMsg").textContent = `Wysłano: ${type} (${machine}).`;
+      },
+      acceptCall: async (call) => {
+        const now = Date.now();
+        await updateDoc(doc(db, "calls", call.id), {
+          status: "accepted",
+          acceptedByNick: state.profile.nick,
+          acceptedByRole: "setter",
+          acceptedAt: now
+        });
+        await addLog(`podjął wezwanie "${call.type}" na ${call.machine}`);
+      },
+      finishCall: async (call) => {
+        await updateDoc(doc(db, "calls", call.id), {
+          status: "done",
+          doneAt: Date.now(),
+          doneByNick: state.profile.nick
+        });
+        await addLog(`zakończył wezwanie "${call.type}" na ${call.machine}`);
+      }
     };
 
     el("addToolForm").onsubmit = async (e) => {
-      e.preventDefault(); if (!state.nick) return openNick();
+      e.preventDefault(); if (!state.profile.nick) return openProfileModal();
       const name = el("toolNameInput").value.trim(); if (!name) return;
       if (state.tools.some((t) => !t.deletedAt && t.machine === state.machine && norm(t.name) === norm(name))) { el("formMsg").textContent = "Taki tłocznik już istnieje na tej maszynie."; return; }
       el("formMsg").textContent = "Zapisywanie...";
       const photos = [];
       for (const x of state.addFiles.slice(0, MAX_PHOTOS)) photos.push(await compress(x.file));
       const id = `${Date.now()}_${Math.random().toString(36).slice(2,7)}`;
-      await setDoc(doc(db,"tools",id), { machine:state.machine, name, nameNorm:norm(name), addedBy:state.nick, photos, notes:[], deletedAt:null, deletedBy:null, updatedAt:Date.now() });
+      await setDoc(doc(db,"tools",id), { machine:state.machine, name, nameNorm:norm(name), addedBy:state.profile.nick, photos, notes:[], deletedAt:null, deletedBy:null, updatedAt:Date.now() });
       await addLog(`dodał tłocznik "${name}" na ${state.machine}`);
       el("toolNameInput").value = ""; state.addFiles = []; refreshLabels(); el("formMsg").textContent = "Zapisano w bazie.";
     };
@@ -472,7 +789,7 @@
         const added = [];
         for (const x of state.editFiles.slice(0, Math.max(0, MAX_PHOTOS - state.editPhotos.length))) added.push(await compress(x.file));
         const photos = [...state.editPhotos, ...added].slice(0, MAX_PHOTOS);
-        await updateDoc(doc(db,"tools",cur.id), { name, nameNorm:norm(name), photos, updatedAt:Date.now(), updatedBy:state.nick });
+        await updateDoc(doc(db,"tools",cur.id), { name, nameNorm:norm(name), photos, updatedAt:Date.now(), updatedBy:state.profile.nick });
         if (norm(cur.name) !== norm(name) || added.length) await addLog(`edytował "${name}" (${cur.machine})${added.length ? ` (+${added.length} zdj.)` : ""}`);
         state.editId = null; state.editFiles = []; refreshLabels(); el("editModal").classList.remove("show");
       } catch (err) { el("editMsg").textContent = "Błąd: " + (err.code || err.message); } finally { el("saveEditBtn").disabled = false; }
@@ -484,11 +801,11 @@
       const notes = Array.isArray(t.notes) ? [...t.notes] : []; const now = Date.now();
       if (state.editNoteId) {
         const i = notes.findIndex((n) => n.id === state.editNoteId);
-        if (i >= 0) notes[i] = { ...notes[i], text, updatedAt: now, updatedBy: state.nick };
-      } else notes.push({ id:`${now}_${Math.random().toString(36).slice(2,6)}`, text, author:state.nick, createdAt:now });
+        if (i >= 0) notes[i] = { ...notes[i], text, updatedAt: now, updatedBy: state.profile.nick };
+      } else notes.push({ id:`${now}_${Math.random().toString(36).slice(2,6)}`, text, author:state.profile.nick, createdAt:now });
       el("saveNoteBtn").disabled = true;
       try {
-        await updateDoc(doc(db,"tools",t.id), { notes, updatedAt:now, updatedBy:state.nick });
+        await updateDoc(doc(db,"tools",t.id), { notes, updatedAt:now, updatedBy:state.profile.nick });
         await addLog(`${state.editNoteId ? "edytował" : "dodał"} notatkę do "${t.name}" (${t.machine})`);
         el("cancelNoteEditBtn").click(); el("notesMsg").textContent = "Zapisano notatkę.";
       } catch (err) { el("notesMsg").textContent = "Błąd: " + (err.code || err.message); } finally { el("saveNoteBtn").disabled = false; }
@@ -505,7 +822,7 @@
       const data = JSON.parse(await f.text());
       for (const t of (data.tools || [])) {
         if (!t?.id || !t?.name || !MACHINES.includes(t.machine)) continue;
-        await setDoc(doc(db,"tools",String(t.id)), { machine:t.machine, name:String(t.name), nameNorm:norm(String(t.name)), addedBy:t.addedBy||state.nick||"Import", photos:(t.photos||[]).slice(0,MAX_PHOTOS), notes:t.notes||[], deletedAt:t.deletedAt||null, deletedBy:t.deletedBy||null, updatedAt:Date.now() }, { merge:true });
+        await setDoc(doc(db,"tools",String(t.id)), { machine:t.machine, name:String(t.name), nameNorm:norm(String(t.name)), addedBy:t.addedBy||state.profile.nick||"Import", photos:(t.photos||[]).slice(0,MAX_PHOTOS), notes:t.notes||[], deletedAt:t.deletedAt||null, deletedBy:t.deletedBy||null, updatedAt:Date.now() }, { merge:true });
       }
       await addLog(`zaimportował JSON (${(data.tools||[]).length})`); e.target.value = "";
     };
@@ -515,8 +832,24 @@
       if (!u) return;
       state.dbReady = true; clearTimeout(timer);
       setStatus("Połączono z Firestore (na żywo)", "ok");
+
       onSnapshot(collection(db,"tools"), (s) => { state.tools = s.docs.map((d) => ({ id:d.id, ...d.data() })); renderTools(); }, (e) => setStatus("Błąd bazy: " + e.code, "err"));
       onSnapshot(query(collection(db,"activity_log"), orderBy("createdAt","desc"), limit(80)), (s) => { state.logs = s.docs.map((d) => ({ id:d.id, ...d.data() })); renderHistory(); }, () => {});
+
+      onSnapshot(collection(db, "calls"), (s) => {
+        state.calls = s.docs.map((d) => ({ id: d.id, ...d.data() }));
+        renderCallsBoard();
+        if (!initialCallsLoaded) {
+          state.calls.forEach((c) => state.seenCallIds.add(c.id));
+          initialCallsLoaded = true;
+          return;
+        }
+        const newOpen = state.calls.filter((c) => c.status === "open" && !state.seenCallIds.has(c.id));
+        state.calls.forEach((c) => state.seenCallIds.add(c.id));
+        if (state.profile.role === "setter" && newOpen.length) {
+          triggerAlarmForCall(newOpen[newOpen.length - 1]);
+        }
+      }, (e) => setStatus("Błąd wezwań: " + e.code, "err"));
     });
     signInAnonymously(auth).catch((e) => { clearTimeout(timer); setStatus("Auth: " + e.code, "err"); });
   </script>
