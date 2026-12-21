@@ -91,6 +91,11 @@
     @media (min-width: 680px) {
       .form-grid { grid-template-columns: 2fr auto auto; align-items: center; }
     }
+    .photo-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
     .file-btn {
       display: inline-flex;
       align-items: center;
@@ -103,6 +108,12 @@
       font-size: 0.88rem;
       font-weight: 600;
       cursor: pointer;
+      text-align: center;
+    }
+    .file-btn.has-files {
+      border-style: solid;
+      border-color: var(--accent);
+      color: #fde68a;
     }
     .tools-list { display: grid; gap: 10px; }
     .tool-item {
@@ -197,10 +208,12 @@
         <h3 id="selectedMachineTitle" style="margin:0 0 10px;font-size:1rem;">Maszyna: PM 170</h3>
         <form id="addToolForm" class="form-grid">
           <input id="toolNameInput" type="text" placeholder="Wpisz tłocznik" required />
-          <label class="file-btn" for="toolPhotoInput">
-            <span id="photoLabel">Zdjęcia (aparat / galeria)</span>
-          </label>
-          <input id="toolPhotoInput" type="file" accept="image/*" capture="environment" multiple class="hidden" />
+          <div class="photo-actions">
+            <label id="addCameraLabel" class="file-btn" for="addCameraInput">Aparat</label>
+            <input id="addCameraInput" type="file" accept="image/*" capture="environment" class="hidden" />
+            <label id="addGalleryLabel" class="file-btn" for="addGalleryInput">Galeria</label>
+            <input id="addGalleryInput" type="file" accept="image/*" multiple class="hidden" />
+          </div>
           <button class="primary" type="submit">Dodaj tłocznik</button>
         </form>
         <div id="formMsg" class="meta" style="margin-top:8px;"></div>
@@ -239,10 +252,12 @@
       <input id="editNameInput" type="text" placeholder="Nazwa tłocznika" required />
       <div class="meta">Obecne zdjęcia (kliknij × aby usunąć):</div>
       <div id="editThumbs" class="thumbs"></div>
-      <label class="file-btn" for="editPhotoInput">
-        <span id="editPhotoLabel">Dodaj zdjęcia (aparat / galeria)</span>
-      </label>
-      <input id="editPhotoInput" type="file" accept="image/*" capture="environment" multiple class="hidden" />
+      <div class="photo-actions">
+        <label id="editCameraLabel" class="file-btn" for="editCameraInput">Aparat</label>
+        <input id="editCameraInput" type="file" accept="image/*" capture="environment" class="hidden" />
+        <label id="editGalleryLabel" class="file-btn" for="editGalleryInput">Galeria</label>
+        <input id="editGalleryInput" type="file" accept="image/*" multiple class="hidden" />
+      </div>
       <div id="editMsg" class="meta"></div>
       <div class="row" style="justify-content:flex-end;">
         <button id="cancelEditBtn" type="button">Anuluj</button>
@@ -284,9 +299,45 @@
     let nickname = localStorage.getItem(NICK_KEY) || "";
     let editingToolId = null;
     let editPhotosDraft = [];
+    let addPendingFiles = [];
+    let editPendingFiles = [];
 
     const el = (id) => document.getElementById(id);
     const norm = (s) => s.trim().toLowerCase().replace(/\s+/g, " ");
+
+    function refreshFileLabels() {
+      const addCamCount = addPendingFiles.filter((x) => x.source === "cam").length;
+      const addGalCount = addPendingFiles.filter((x) => x.source === "gal").length;
+      el("addCameraLabel").textContent = addCamCount ? `Aparat (${addCamCount})` : "Aparat";
+      el("addGalleryLabel").textContent = addGalCount ? `Galeria (${addGalCount})` : "Galeria";
+      el("addCameraLabel").classList.toggle("has-files", addCamCount > 0);
+      el("addGalleryLabel").classList.toggle("has-files", addGalCount > 0);
+
+      const editCamCount = editPendingFiles.filter((x) => x.source === "cam").length;
+      const editGalCount = editPendingFiles.filter((x) => x.source === "gal").length;
+      el("editCameraLabel").textContent = editCamCount ? `Aparat (+${editCamCount})` : "Aparat";
+      el("editGalleryLabel").textContent = editGalCount ? `Galeria (+${editGalCount})` : "Galeria";
+      el("editCameraLabel").classList.toggle("has-files", editCamCount > 0);
+      el("editGalleryLabel").classList.toggle("has-files", editGalCount > 0);
+    }
+
+    function bindPhotoInputs(camInputId, galInputId, targetArr) {
+      el(camInputId).addEventListener("change", (e) => {
+        const files = Array.from(e.target.files || []);
+        files.forEach((file) => targetArr.push({ file, source: "cam" }));
+        e.target.value = "";
+        refreshFileLabels();
+      });
+      el(galInputId).addEventListener("change", (e) => {
+        const files = Array.from(e.target.files || []);
+        files.forEach((file) => targetArr.push({ file, source: "gal" }));
+        e.target.value = "";
+        refreshFileLabels();
+      });
+    }
+
+    bindPhotoInputs("addCameraInput", "addGalleryInput", addPendingFiles);
+    bindPhotoInputs("editCameraInput", "editGalleryInput", editPendingFiles);
 
     function setNick(val) {
       nickname = val.trim();
@@ -305,16 +356,6 @@
     el("saveNickBtn").addEventListener("click", () => {
       if (!el("nickInput").value.trim()) return;
       setNick(el("nickInput").value);
-    });
-
-    el("toolPhotoInput").addEventListener("change", (e) => {
-      const count = e.target.files?.length || 0;
-      el("photoLabel").textContent = count ? `Wybrano zdjęć: ${count}` : "Zdjęcia (aparat / galeria)";
-    });
-
-    el("editPhotoInput").addEventListener("change", (e) => {
-      const count = e.target.files?.length || 0;
-      el("editPhotoLabel").textContent = count ? `Nowych zdjęć do dodania: ${count}` : "Dodaj zdjęcia (aparat / galeria)";
     });
 
     function switchTab(tab) {
@@ -351,7 +392,7 @@
     function renderEditThumbs() {
       const box = el("editThumbs");
       if (!editPhotosDraft.length) {
-        box.innerHTML = '<div class="meta">Brak zdjęć — możesz dodać poniżej.</div>';
+        box.innerHTML = '<div class="meta">Brak zdjęć — możesz dodać poniżej z aparatu lub galerii.</div>';
         return;
       }
       box.innerHTML = editPhotosDraft.map((src, idx) => `
@@ -373,11 +414,11 @@
       if (!nickname) { openNickModal(); return; }
       editingToolId = t.id;
       editPhotosDraft = Array.isArray(t.photos) ? [...t.photos] : [];
+      editPendingFiles = [];
       el("editMachineMeta").textContent = `Maszyna: ${t.machine} · Dodał: ${t.addedBy || "—"}`;
       el("editNameInput").value = t.name || "";
-      el("editPhotoInput").value = "";
-      el("editPhotoLabel").textContent = "Dodaj zdjęcia (aparat / galeria)";
       el("editMsg").textContent = "";
+      refreshFileLabels();
       renderEditThumbs();
       el("editModal").classList.add("show");
       el("editNameInput").focus();
@@ -386,6 +427,8 @@
     function closeEditModal() {
       editingToolId = null;
       editPhotosDraft = [];
+      editPendingFiles = [];
+      refreshFileLabels();
       el("editModal").classList.remove("show");
     }
 
@@ -415,10 +458,11 @@
       el("saveEditBtn").disabled = true;
       el("editMsg").textContent = "Zapisywanie zmian...";
       try {
-        const files = Array.from(el("editPhotoInput").files || []);
+        const slotsLeft = Math.max(0, MAX_PHOTOS - editPhotosDraft.length);
+        const filesToAdd = editPendingFiles.slice(0, slotsLeft);
         const addedPhotos = [];
-        for (const f of files) {
-          addedPhotos.push(await compressImage(f));
+        for (const item of filesToAdd) {
+          addedPhotos.push(await compressImage(item.file));
         }
 
         const mergedPhotos = [...editPhotosDraft, ...addedPhotos].slice(0, MAX_PHOTOS);
@@ -546,10 +590,10 @@
       }
 
       el("formMsg").textContent = "Zapisywanie...";
-      const files = Array.from(el("toolPhotoInput").files || []).slice(0, MAX_PHOTOS);
+      const filesToAdd = addPendingFiles.slice(0, MAX_PHOTOS);
       const photos = [];
-      for (const f of files) {
-        photos.push(await compressImage(f));
+      for (const item of filesToAdd) {
+        photos.push(await compressImage(item.file));
       }
 
       const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -565,8 +609,8 @@
       });
       await addLog(`dodał tłocznik "${rawName}" na ${currentMachine}`);
       el("toolNameInput").value = "";
-      el("toolPhotoInput").value = "";
-      el("photoLabel").textContent = "Zdjęcia (aparat / galeria)";
+      addPendingFiles = [];
+      refreshFileLabels();
       el("formMsg").textContent = "Zapisano w bazie.";
     });
 
@@ -619,6 +663,7 @@
     });
 
     renderMachines();
+    refreshFileLabels();
     if (!nickname) openNickModal();
     else el("nickBadge").textContent = nickname;
 
