@@ -38,7 +38,7 @@
       border-color: var(--accent);
       box-shadow: 0 0 0 1px rgba(245,158,11,.22);
     }
-    .section-title { margin: 0 0 10px; font-size: 1rem; display: flex; align-items: center; gap: 8px; }
+    .section-title { margin: 0 0 10px; font-size: 1rem; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .call-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
     @media (min-width: 680px) { .call-grid { grid-template-columns: repeat(3, 1fr); } }
     .call-board { display: grid; gap: 8px; margin-top: 10px; }
@@ -47,9 +47,12 @@
     .call-item.taken { border-color: var(--info); }
     .presence-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-top: 8px; }
     .presence-box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; font-size: .88rem; }
+    .presence-box.busy { border-color: var(--info); }
+    .presence-box.free { border-color: var(--ok); }
     .badge { display: inline-block; font-size: .74rem; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border); background: var(--panel); color: var(--muted); }
     .badge.open { border-color: var(--accent); color: #fde68a; }
     .badge.taken { border-color: var(--info); color: #bae6fd; }
+    .badge.free { border-color: var(--ok); color: #bbf7d0; }
     .search-row { display: flex; gap: 8px; }
     .search-row input { flex: 1; background: var(--bg); border-color: rgba(245,158,11,.55); }
     .search-results { display: grid; gap: 8px; margin-top: 10px; }
@@ -78,6 +81,9 @@
     .thumb-del { position: absolute; top: 6px; right: 6px; padding: 3px 8px; font-size: .8rem; border-radius: 999px; background: rgba(15,20,26,.92); border-color: #7f1d1d; color: #fecaca; }
     .note-box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
     .log-item { padding: 9px 10px; border-bottom: 1px solid var(--border); font-size: .88rem; }
+    .rank-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: .9rem; }
+    .rank-table th, .rank-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+    .rank-table th { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.84); display: none; align-items: center; justify-content: center; padding: 14px; z-index: 60; }
     .modal-backdrop.show { display: flex; }
     .modal { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px; width: 100%; max-width: 520px; max-height: 92vh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
@@ -103,7 +109,8 @@
     <div class="tabs">
       <button id="tabCatalog" class="active" type="button">Katalog</button>
       <button id="tabTrash" type="button">Kosz (30d)</button>
-      <button id="tabHistory" type="button">Historia</button>
+      <button id="tabHistory" type="button">Historia (dziś)</button>
+      <button id="tabReport" type="button" class="hidden">Raport / Ranking</button>
       <button id="exportJsonBtn" type="button">Eksport</button>
       <input id="importJsonInput" type="file" accept="application/json" class="hidden" />
       <button id="importJsonBtn" type="button">Import</button>
@@ -133,12 +140,22 @@
         </div>
 
         <div id="setterCallsPanel" class="hidden">
-          <div class="meta" style="margin-bottom:8px;">Kolejka wezwań (widoczna tylko dla ustawiaczy):</div>
+          <div class="row" style="justify-content:space-between;margin-bottom:10px;padding:10px;background:var(--panel-2);border:1px solid var(--border);border-radius:10px;">
+            <div>
+              <div style="font-weight:700;">Twoja dostępność dzisiaj</div>
+              <div id="myPresenceStatus" class="meta">Status: Nieobecny</div>
+            </div>
+            <div class="row">
+              <button id="startShiftBtn" class="ok" type="button">Jestem w pracy (Start)</button>
+              <button id="endShiftBtn" class="danger" type="button">Kończę pracę (Stop)</button>
+            </div>
+          </div>
+          <div class="meta" style="margin-bottom:8px;">Kolejka aktywnych wezwań (tylko dla ustawiaczy):</div>
           <div id="setterCallsList" class="call-board"></div>
         </div>
 
         <div style="margin-top:12px;">
-          <div class="meta">Gdzie aktualnie są ustawiacze:</div>
+          <div class="meta">Ustawiacze w pracy dzisiaj (gdzie aktualnie są):</div>
           <div id="settersPresence" class="presence-grid"></div>
         </div>
       </div>
@@ -187,8 +204,33 @@
     </section>
 
     <section id="viewHistory" class="card hidden">
-      <h3 class="section-title">Historia zmian brygady</h3>
+      <div class="tool-top" style="margin-bottom:8px;">
+        <h3 class="section-title" style="margin:0;">Historia zmian (tylko dzisiaj)</h3>
+        <button id="cleanupHistoryBtn" type="button">Wyczyść wczorajsze</button>
+      </div>
       <div id="historyList"></div>
+    </section>
+
+    <!-- Raport i ranking wyłącznie dla użytkownika Kazek -->
+    <section id="viewReport" class="hidden">
+      <div class="card">
+        <h3 class="section-title">Ranking miesięczny ustawiaczy <span class="badge taken">Tylko dla: Kazek</span></h3>
+        <div class="row" style="margin-bottom:10px;">
+          <label class="meta" for="reportMonthInput">Miesiąc:</label>
+          <input id="reportMonthInput" type="month" />
+          <button id="refreshReportBtn" class="primary" type="button">Odśwież raport</button>
+        </div>
+        <div id="monthlyRankingBox"><div class="meta">Brak danych za wybrany miesiąc.</div></div>
+      </div>
+
+      <div class="card">
+        <h3 class="section-title">Raport dzienny z wezwań</h3>
+        <div class="row" style="margin-bottom:10px;">
+          <label class="meta" for="reportDayInput">Dzień:</label>
+          <input id="reportDayInput" type="date" />
+        </div>
+        <div id="dailyReportBox"><div class="meta">Brak zakończonych wezwań w wybranym dniu.</div></div>
+      </div>
     </section>
   </main>
 
@@ -297,6 +339,11 @@
     const digitsOnly = (s) => String(s || "").replace(/\D+/g, "");
     const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
     const fmtDate = (ts) => ts ? new Date(ts).toLocaleString("pl-PL", {day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}) : "brak daty";
+    const todayKey = (ts = Date.now()) => {
+      const d = new Date(ts);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    };
+    const monthKey = (ts = Date.now()) => todayKey(ts).slice(0, 7);
 
     const savedProfile = (() => {
       try {
@@ -308,7 +355,7 @@
 
     const state = {
       machine: MACHINES.includes(savedProfile.machine) ? savedProfile.machine : MACHINES[0],
-      tools: [], logs: [], calls: [],
+      tools: [], logs: [], calls: [], presence: [], reports: [],
       profile: {
         nick: savedProfile.nick || "",
         role: savedProfile.role,
@@ -332,6 +379,7 @@
 
     function roleLabel(role) { return role === "setter" ? "Ustawiacz" : "Operator"; }
     function isSetter() { return state.profile.authOk && state.profile.role === "setter"; }
+    function isKazek() { return isSetter() && norm(state.profile.nick) === "kazek"; }
 
     function populateMachineSelect(role) {
       const sel = el("machineSelect");
@@ -353,8 +401,10 @@
 
     function switchTab(tab) {
       if ((tab === "history" || tab === "trash") && !isSetter()) tab = "catalog";
-      ["catalog","trash","history"].forEach((k) => el("view"+k[0].toUpperCase()+k.slice(1)).classList.toggle("hidden", k !== tab));
-      ["tabCatalog","tabTrash","tabHistory"].forEach((id, i) => el(id).classList.toggle("active", ["catalog","trash","history"][i] === tab));
+      if (tab === "report" && !isKazek()) tab = "catalog";
+      ["catalog","trash","history","report"].forEach((k) => el("view"+k[0].toUpperCase()+k.slice(1)).classList.toggle("hidden", k !== tab));
+      ["tabCatalog","tabTrash","tabHistory","tabReport"].forEach((id, i) => el(id).classList.toggle("active", ["catalog","trash","history","report"][i] === tab));
+      if (tab === "report" && isKazek()) state.api?.loadReports();
     }
 
     function renderProfileUI() {
@@ -365,13 +415,19 @@
       el("callerMachineLabel").textContent = state.profile.machine || MACHINES[0];
 
       const setter = isSetter();
+      const kazek = isKazek();
       el("operatorCallPanel").classList.toggle("hidden", setter);
       el("setterCallsPanel").classList.toggle("hidden", !setter);
       el("tabHistory").classList.toggle("hidden", !setter);
       el("tabTrash").classList.toggle("hidden", !setter);
+      el("tabReport").classList.toggle("hidden", !kazek);
       el("exportJsonBtn").classList.toggle("hidden", !setter);
       el("importJsonBtn").classList.toggle("hidden", !setter);
+
       if (!setter && (!el("viewHistory").classList.contains("hidden") || !el("viewTrash").classList.contains("hidden"))) {
+        switchTab("catalog");
+      }
+      if (!kazek && !el("viewReport").classList.contains("hidden")) {
         switchTab("catalog");
       }
 
@@ -412,6 +468,7 @@
       el("profileModal").classList.remove("show");
       renderProfileUI();
       renderCallsBoard();
+      if (isKazek()) state.api?.loadReports();
     };
 
     // Alarm dźwiękowy i wibracja
@@ -470,24 +527,47 @@
       if (call && state.api?.acceptCall) await state.api.acceptCall(call);
     };
 
+    el("startShiftBtn").onclick = () => state.api?.setPresence(true);
+    el("endShiftBtn").onclick = () => state.api?.setPresence(false);
+    el("cleanupHistoryBtn").onclick = () => state.api?.cleanupOldLogs();
+
     function renderCallsBoard() {
+      const today = todayKey();
       const activeCalls = state.calls.filter((c) => c.status !== "done").sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+      // Status obecności dzisiejszych ustawiaczy
+      const onlineSetters = state.presence.filter((p) => p.online && p.day === today);
+      const myPresence = onlineSetters.find((p) => norm(p.nick) === norm(state.profile.nick));
+      el("myPresenceStatus").textContent = myPresence
+        ? `Status: W pracy (od ${fmtDate(myPresence.startedAt)})`
+        : "Status: Nieobecny / po pracy";
+      el("startShiftBtn").disabled = Boolean(myPresence);
+      el("endShiftBtn").disabled = !myPresence;
 
       const settersMap = new Map();
       activeCalls.filter((c) => c.status === "accepted" && c.acceptedByNick).forEach((c) => {
-        const existing = settersMap.get(c.acceptedByNick);
-        if (!existing || (c.acceptedAt || 0) > (existing.acceptedAt || 0)) settersMap.set(c.acceptedByNick, c);
+        const key = norm(c.acceptedByNick);
+        const existing = settersMap.get(key);
+        if (!existing || (c.acceptedAt || 0) > (existing.acceptedAt || 0)) settersMap.set(key, c);
       });
+
       const presBox = el("settersPresence");
-      if (!settersMap.size) {
-        presBox.innerHTML = '<div class="presence-box meta">Żaden ustawiacz nie ma teraz podjętego wezwania.</div>';
+      const allKeys = new Set([...onlineSetters.map((p) => norm(p.nick)), ...settersMap.keys()]);
+      if (!allKeys.size) {
+        presBox.innerHTML = '<div class="presence-box meta">Żaden ustawiacz nie zadeklarował jeszcze obecności dzisiaj.</div>';
       } else {
-        presBox.innerHTML = Array.from(settersMap.values()).map((c) => `
-          <div class="presence-box">
-            <strong>${esc(c.acceptedByNick)}</strong> <span class="badge taken">Ustawiacz</span>
-            <div style="margin-top:4px;">Na <strong>${esc(c.machine)}</strong> · ${esc(c.type)}</div>
-          </div>
-        `).join("");
+        const cards = [];
+        allKeys.forEach((key) => {
+          const p = onlineSetters.find((x) => norm(x.nick) === key);
+          const c = settersMap.get(key);
+          const name = p?.nick || c?.acceptedByNick || "Ustawiacz";
+          if (c) {
+            cards.push(`<div class="presence-box busy"><strong>${esc(name)}</strong> <span class="badge taken">Zajęty</span><div style="margin-top:4px;">Na <strong>${esc(c.machine)}</strong> · ${esc(c.type)}</div></div>`);
+          } else {
+            cards.push(`<div class="presence-box free"><strong>${esc(name)}</strong> <span class="badge free">Dostępny</span><div style="margin-top:4px;" class="meta">W pracy od ${fmtDate(p?.startedAt)}</div></div>`);
+          }
+        });
+        presBox.innerHTML = cards.join("");
       }
 
       if (isSetter()) {
@@ -528,6 +608,59 @@
         }).join("");
       }
     }
+
+    function renderReportsUI() {
+      if (!isKazek()) return;
+      const selMonth = el("reportMonthInput").value || monthKey();
+      const selDay = el("reportDayInput").value || todayKey();
+
+      const monthItems = state.reports.filter((r) => (r.month || monthKey(r.doneAt)) === selMonth);
+      const rankMap = new Map();
+      monthItems.forEach((r) => {
+        const name = r.acceptedByNick || r.doneByNick || "Nieznany";
+        if (!rankMap.has(name)) rankMap.set(name, { name, total: 0, machines: {} });
+        const entry = rankMap.get(name);
+        entry.total++;
+        entry.machines[r.machine] = (entry.machines[r.machine] || 0) + 1;
+      });
+      const ranked = Array.from(rankMap.values()).sort((a, b) => b.total - a.total);
+      const mBox = el("monthlyRankingBox");
+      if (!ranked.length) {
+        mBox.innerHTML = '<div class="meta">Brak zakończonych wezwań w wybranym miesiącu.</div>';
+      } else {
+        mBox.innerHTML = `
+          <table class="rank-table">
+            <thead><tr><th>#</th><th>Ustawiacz</th><th>Liczba wezwań</th><th>Maszyny</th></tr></thead>
+            <tbody>
+              ${ranked.map((r, i) => `
+                <tr>
+                  <td><strong>${i + 1}</strong></td>
+                  <td><strong>${esc(r.name)}</strong></td>
+                  <td>${r.total}</td>
+                  <td class="meta">${Object.entries(r.machines).map(([m, cnt]) => `${esc(m)}: ${cnt}`).join(", ")}</td>
+                </tr>`).join("")}
+            </tbody>
+          </table>`;
+      }
+
+      const dayItems = state.reports.filter((r) => (r.day || todayKey(r.doneAt)) === selDay).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+      const dBox = el("dailyReportBox");
+      if (!dayItems.length) {
+        dBox.innerHTML = '<div class="meta">Brak zakończonych wezwań w wybranym dniu.</div>';
+      } else {
+        dBox.innerHTML = dayItems.map((r) => `
+          <div class="log-item">
+            <strong>${esc(r.machine)}</strong> · ${esc(r.type)} — podjął: <strong>${esc(r.acceptedByNick || r.doneByNick || "—")}</strong>
+            <div class="meta">Wzywał: ${esc(r.callerNick || "—")} · ${fmtDate(r.createdAt)} → zakończono ${fmtDate(r.doneAt)}</div>
+          </div>`).join("");
+      }
+    }
+
+    el("reportMonthInput").value = monthKey();
+    el("reportDayInput").value = todayKey();
+    el("reportMonthInput").onchange = renderReportsUI;
+    el("reportDayInput").onchange = renderReportsUI;
+    el("refreshReportBtn").onclick = () => state.api?.loadReports();
 
     document.querySelectorAll("[data-call-type]").forEach((btn) => {
       btn.onclick = () => {
@@ -699,8 +832,14 @@
     }
 
     function renderHistory() {
-      const box = el("historyList"); box.innerHTML = state.logs.length ? "" : '<div class="meta">Brak wpisów.</div>';
-      state.logs.forEach((l) => {
+      const today = todayKey();
+      const todaysLogs = state.logs.filter((l) => {
+        const ms = l.createdAt?.toMillis ? l.createdAt.toMillis() : l.createdAt;
+        return !ms || todayKey(ms) === today;
+      });
+      const box = el("historyList");
+      box.innerHTML = todaysLogs.length ? "" : '<div class="meta">Brak wpisów z dzisiejszego dnia.</div>';
+      todaysLogs.forEach((l) => {
         const d = document.createElement("div"); d.className = "log-item";
         d.textContent = `[${fmtDate(l.createdAt?.toMillis ? l.createdAt.toMillis() : l.createdAt)}] ${l.actor || "—"}: ${l.text}`;
         box.appendChild(d);
@@ -710,6 +849,7 @@
     el("tabCatalog").onclick = () => switchTab("catalog");
     el("tabTrash").onclick = () => switchTab("trash");
     el("tabHistory").onclick = () => switchTab("history");
+    el("tabReport").onclick = () => switchTab("report");
     el("searchDigitsInput").oninput = renderSearch;
     el("clearSearchBtn").onclick = () => { el("searchDigitsInput").value = ""; renderSearch(); };
     el("closeLightboxBtn").onclick = () => el("lightboxModal").classList.remove("show");
@@ -737,7 +877,7 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
     import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
-    import { getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, onSnapshot, query, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+    import { getFirestore, collection, doc, setDoc, updateDoc, deleteDoc, getDocs, onSnapshot, query, where, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
 
     const app = initializeApp({
       apiKey: "AIzaSyCKYhqe3sAacUDXFbjbyqAbnaV_RPmfIjQ",
@@ -753,6 +893,7 @@
     const addLog = (text) => setDoc(doc(db, "activity_log", `${Date.now()}_${Math.random().toString(36).slice(2,7)}`), {
       actor: state.profile.nick ? `${state.profile.nick} (${roleLabel(state.profile.role)})` : "Anonim",
       text,
+      day: todayKey(),
       createdAt: serverTimestamp()
     });
 
@@ -762,6 +903,18 @@
       moveTrash: async (t) => { if (!isSetter()) return; await updateDoc(doc(db,"tools",t.id),{deletedAt:Date.now(),deletedBy:state.profile.nick}); await addLog(`przeniósł "${t.name}" (${t.machine}) do kosza`); },
       restore: async (t) => { if (!isSetter()) return; await updateDoc(doc(db,"tools",t.id),{deletedAt:null,deletedBy:null}); await addLog(`przywrócił "${t.name}" (${t.machine}) z kosza`); },
       purge: async (t) => { if (!isSetter()) return; await deleteDoc(doc(db,"tools",t.id)); await addLog(`trwale usunął "${t.name}" (${t.machine})`); },
+      setPresence: async (online) => {
+        if (!isSetter()) return;
+        const id = norm(state.profile.nick).replace(/\s+/g, "_");
+        await setDoc(doc(db, "presence", id), {
+          nick: state.profile.nick,
+          online,
+          day: todayKey(),
+          startedAt: online ? Date.now() : null,
+          updatedAt: Date.now()
+        }, { merge: true });
+        await addLog(online ? "rozpoczął zmianę (Jestem w pracy)" : "zakończył zmianę (Kończę pracę)");
+      },
       sendCall: async (type) => {
         if (!state.profile.authOk) return openProfileModal();
         const machine = MACHINES.includes(state.profile.machine) ? state.profile.machine : state.machine;
@@ -784,8 +937,44 @@
       },
       finishCall: async (call) => {
         if (!isSetter()) return;
-        await updateDoc(doc(db, "calls", call.id), { status: "done", doneAt: Date.now(), doneByNick: state.profile.nick });
+        const now = Date.now();
+        // Zapisujemy statystykę do dziennego/miesięcznego raportu Kazka
+        await setDoc(doc(db, "daily_stats", call.id), {
+          machine: call.machine,
+          type: call.type,
+          callerNick: call.callerNick || "—",
+          acceptedByNick: call.acceptedByNick || state.profile.nick,
+          doneByNick: state.profile.nick,
+          createdAt: call.createdAt || now,
+          acceptedAt: call.acceptedAt || now,
+          doneAt: now,
+          day: todayKey(now),
+          month: monthKey(now)
+        });
+        await updateDoc(doc(db, "calls", call.id), { status: "done", doneAt: now, doneByNick: state.profile.nick });
         await addLog(`zakończył wezwanie "${call.type}" na ${call.machine}`);
+      },
+      cleanupOldLogs: async () => {
+        if (!isSetter()) return;
+        const today = todayKey();
+        const snap = await getDocs(collection(db, "activity_log"));
+        let removed = 0;
+        for (const d of snap.docs) {
+          const data = d.data();
+          const ms = data.createdAt?.toMillis ? data.createdAt.toMillis() : data.createdAt;
+          const itemDay = data.day || (ms ? todayKey(ms) : today);
+          if (itemDay !== today) {
+            await deleteDoc(doc(db, "activity_log", d.id));
+            removed++;
+          }
+        }
+        if (removed) setStatus(`Wyczyszczono ${removed} starych wpisów historii`, "ok");
+      },
+      loadReports: async () => {
+        if (!isKazek()) return;
+        const snap = await getDocs(collection(db, "daily_stats"));
+        state.reports = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        renderReportsUI();
       }
     };
 
@@ -860,8 +1049,11 @@
 
       onSnapshot(collection(db,"tools"), (s) => { state.tools = s.docs.map((d) => ({ id:d.id, ...d.data() })); renderTools(); }, (e) => setStatus("Błąd bazy: " + e.code, "err"));
       onSnapshot(query(collection(db,"activity_log"), orderBy("createdAt","desc"), limit(80)), (s) => { state.logs = s.docs.map((d) => ({ id:d.id, ...d.data() })); renderHistory(); }, () => {});
+      onSnapshot(collection(db,"presence"), (s) => { state.presence = s.docs.map((d) => ({ id:d.id, ...d.data() })); renderCallsBoard(); }, () => {});
 
-      onSnapshot(collection(db, "calls"), (s) => {
+      // Oszczędzanie odczytów: pobieramy tylko aktywne wezwania (status != "done")
+      const activeCallsQ = query(collection(db, "calls"), where("status", "!=", "done"));
+      onSnapshot(activeCallsQ, (s) => {
         state.calls = s.docs.map((d) => ({ id: d.id, ...d.data() }));
         renderCallsBoard();
         if (!initialCallsLoaded) {
@@ -875,6 +1067,11 @@
           triggerAlarmForCall(newOpen[newOpen.length - 1]);
         }
       }, (e) => setStatus("Błąd wezwań: " + e.code, "err"));
+
+      if (isKazek()) {
+        state.api.cleanupOldLogs();
+        state.api.loadReports();
+      }
     });
     signInAnonymously(auth).catch((e) => { clearTimeout(timer); setStatus("Auth: " + e.code, "err"); });
   </script>
