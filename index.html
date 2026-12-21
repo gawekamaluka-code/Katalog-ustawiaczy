@@ -29,10 +29,16 @@
     button.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
     main { max-width: 960px; margin: 0 auto; padding: 12px 14px; }
     .tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 12px; }
-    .machines { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+    .machines { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
     @media (max-width: 420px) { .machines { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     .machines button { padding: 10px 6px; font-size: .88rem; }
     .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+    .search-card {
+      background: linear-gradient(180deg, rgba(245,158,11,.12), rgba(20,28,36,.98));
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px rgba(245,158,11,.22);
+    }
+    .section-title { margin: 0 0 10px; font-size: 1rem; display: flex; align-items: center; gap: 8px; }
     .call-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
     @media (min-width: 680px) { .call-grid { grid-template-columns: repeat(3, 1fr); } }
     .call-board { display: grid; gap: 8px; margin-top: 10px; }
@@ -45,7 +51,7 @@
     .badge.open { border-color: var(--accent); color: #fde68a; }
     .badge.taken { border-color: var(--info); color: #bae6fd; }
     .search-row { display: flex; gap: 8px; }
-    .search-row input { flex: 1; }
+    .search-row input { flex: 1; background: var(--bg); border-color: rgba(245,158,11,.55); }
     .search-results { display: grid; gap: 8px; margin-top: 10px; }
     .search-hit { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
     .form-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
@@ -107,7 +113,7 @@
       <!-- Wezwania i lokalizacja ustawiaczy -->
       <div class="card">
         <div class="tool-top" style="margin-bottom:8px;">
-          <h3 id="callSectionTitle" style="margin:0;font-size:1rem;">Wezwania ustawiacza</h3>
+          <h3 class="section-title" style="margin:0;">Wezwania ustawiacza</h3>
           <div class="row">
             <button id="soundToggleBtn" type="button">Alarm: WŁ</button>
           </div>
@@ -137,18 +143,24 @@
         </div>
       </div>
 
-      <div class="card">
+      <!-- Wyróżnione wyszukiwanie narzędzia -->
+      <div class="card search-card">
+        <h3 class="section-title">Wyszukiwanie narzędzia <span class="badge open">po cyfrach</span></h3>
         <div class="search-row">
-          <input id="searchDigitsInput" type="search" inputmode="numeric" placeholder="Szukaj po cyfrach (np. 170, 452)..." />
+          <input id="searchDigitsInput" type="search" inputmode="numeric" placeholder="Wpisz same cyfry tłocznika (np. 170, 452)..." />
           <button id="clearSearchBtn" type="button">Wyczyść</button>
         </div>
         <div id="searchResults" class="search-results"></div>
       </div>
 
-      <div id="machinesGrid" class="machines"></div>
+      <!-- Wybór maszyny do zapisu tłocznika -->
+      <div class="card">
+        <h3 class="section-title">Wybierz maszynę do zapisu tłocznika</h3>
+        <div id="machinesGrid" class="machines"></div>
+      </div>
 
       <div class="card">
-        <h3 id="selectedMachineTitle" style="margin:0 0 8px;font-size:1rem;">Maszyna: PM 170</h3>
+        <h3 id="selectedMachineTitle" class="section-title">Maszyna: PM 170</h3>
         <div class="meta" style="margin-bottom:10px;">Limit: maksymalnie 6 zdjęć na tłocznik (automatyczna kompresja).</div>
         <form id="addToolForm" class="form-grid">
           <input id="toolNameInput" type="text" placeholder="Wpisz tłocznik" required />
@@ -164,27 +176,27 @@
       </div>
 
       <div class="card">
-        <h3 style="margin:0 0 10px;font-size:1rem;">Tłoczniki na maszynie</h3>
+        <h3 class="section-title">Tłoczniki na maszynie</h3>
         <div id="toolsList" class="tools-list"></div>
       </div>
     </section>
 
     <section id="viewTrash" class="card hidden">
-      <h3 style="margin:0 0 10px;font-size:1rem;">Kosz (pozycje starsze niż 30 dni są pomijane)</h3>
+      <h3 class="section-title">Kosz (pozycje starsze niż 30 dni są pomijane)</h3>
       <div id="trashList" class="tools-list"></div>
     </section>
 
     <section id="viewHistory" class="card hidden">
-      <h3 style="margin:0 0 10px;font-size:1rem;">Historia zmian brygady</h3>
+      <h3 class="section-title">Historia zmian brygady</h3>
       <div id="historyList"></div>
     </section>
   </main>
 
-  <!-- Profil: ksywka, rola, maszyna -->
+  <!-- Profil: ksywka, rola, PIN, maszyna -->
   <div id="profileModal" class="modal-backdrop">
     <div class="modal">
       <h3 style="margin:0;">Twój profil na hali</h3>
-      <div class="meta">Wybierz ksywkę, rolę oraz maszynę (dla ustawiacza dostępny tryb wszystkich maszyn).</div>
+      <div class="meta">Wybierz ksywkę, rolę, hasło PIN (Operator: 0000, Ustawiacz: 1111) oraz maszynę.</div>
       <label class="meta" for="nickInput">Ksywka</label>
       <input id="nickInput" type="text" placeholder="np. Paweł, Kazek, Łukasz" maxlength="32" />
       <label class="meta" for="roleSelect">Rola</label>
@@ -192,10 +204,12 @@
         <option value="operator">Operator</option>
         <option value="setter">Ustawiacz</option>
       </select>
+      <label class="meta" for="pinInput">Hasło PIN</label>
+      <input id="pinInput" type="password" inputmode="numeric" maxlength="8" placeholder="Wpisz PIN (0000 lub 1111)" />
       <label class="meta" for="machineSelect">Przypisana maszyna</label>
       <select id="machineSelect"></select>
       <div id="profileErr" class="meta" style="color:var(--danger);"></div>
-      <button id="saveProfileBtn" class="primary" type="button">Zapisz profil</button>
+      <button id="saveProfileBtn" class="primary" type="button">Zaloguj i zapisz profil</button>
     </div>
   </div>
 
@@ -273,9 +287,10 @@
   <script>
     const MACHINES = ["PM 170", "PM 172", "PM 226", "PM 236", "PM 329", "PM 382", "PM 381"];
     const SETTER_ANY_MACHINE = "Ustawiacz (wszystkie maszyny)";
+    const ROLE_PINS = { operator: "0000", setter: "1111" };
     const MAX_PHOTOS = 6;
     const TRASH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-    const PROFILE_KEY = "katalog_ustawiaczy_profile_v1";
+    const PROFILE_KEY = "katalog_ustawiaczy_profile_v2";
     const SOUND_KEY = "katalog_ustawiaczy_sound_v1";
     const el = (id) => document.getElementById(id);
     const norm = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -284,7 +299,11 @@
     const fmtDate = (ts) => ts ? new Date(ts).toLocaleString("pl-PL", {day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}) : "brak daty";
 
     const savedProfile = (() => {
-      try { return JSON.parse(localStorage.getItem(PROFILE_KEY) || "null") || {}; } catch { return {}; }
+      try {
+        const p = JSON.parse(localStorage.getItem(PROFILE_KEY) || "null") || {};
+        const role = p.role === "setter" ? "setter" : "operator";
+        return p.pin === ROLE_PINS[role] ? { nick: p.nick || "", role, machine: p.machine || MACHINES[0], authOk: true } : { nick: "", role: "operator", machine: MACHINES[0], authOk: false };
+      } catch { return { nick: "", role: "operator", machine: MACHINES[0], authOk: false }; }
     })();
 
     const state = {
@@ -292,12 +311,12 @@
       tools: [], logs: [], calls: [],
       profile: {
         nick: savedProfile.nick || "",
-        role: savedProfile.role === "setter" ? "setter" : "operator",
-        machine: savedProfile.machine || MACHINES[0]
+        role: savedProfile.role,
+        machine: savedProfile.machine || MACHINES[0],
+        authOk: Boolean(savedProfile.authOk && savedProfile.nick)
       },
       soundEnabled: localStorage.getItem(SOUND_KEY) !== "0",
       seenCallIds: new Set(),
-      alarmQueue: [],
       activeAlarmCall: null,
       alarmTimer: null,
       expandedIds: new Set(),
@@ -312,6 +331,7 @@
     }
 
     function roleLabel(role) { return role === "setter" ? "Ustawiacz" : "Operator"; }
+    function isSetter() { return state.profile.authOk && state.profile.role === "setter"; }
 
     function populateMachineSelect(role) {
       const sel = el("machineSelect");
@@ -331,15 +351,30 @@
       sel.value = Array.from(sel.options).some((o) => o.value === prev) ? prev : MACHINES[0];
     }
 
+    function switchTab(tab) {
+      if ((tab === "history" || tab === "trash") && !isSetter()) tab = "catalog";
+      ["catalog","trash","history"].forEach((k) => el("view"+k[0].toUpperCase()+k.slice(1)).classList.toggle("hidden", k !== tab));
+      ["tabCatalog","tabTrash","tabHistory"].forEach((id, i) => el(id).classList.toggle("active", ["catalog","trash","history"][i] === tab));
+    }
+
     function renderProfileUI() {
-      const hasNick = Boolean(state.profile.nick);
+      const hasNick = Boolean(state.profile.nick && state.profile.authOk);
       el("profileBadge").textContent = hasNick
         ? `${state.profile.nick} · ${roleLabel(state.profile.role)} · ${state.profile.machine}`
-        : "Nie ustawiono";
+        : "Nie zalogowano";
       el("callerMachineLabel").textContent = state.profile.machine || MACHINES[0];
-      const isSetter = state.profile.role === "setter";
-      el("operatorCallPanel").classList.toggle("hidden", isSetter);
-      el("setterCallsPanel").classList.toggle("hidden", !isSetter);
+
+      const setter = isSetter();
+      el("operatorCallPanel").classList.toggle("hidden", setter);
+      el("setterCallsPanel").classList.toggle("hidden", !setter);
+      el("tabHistory").classList.toggle("hidden", !setter);
+      el("tabTrash").classList.toggle("hidden", !setter);
+      el("exportJsonBtn").classList.toggle("hidden", !setter);
+      el("importJsonBtn").classList.toggle("hidden", !setter);
+      if (!setter && (!el("viewHistory").classList.contains("hidden") || !el("viewTrash").classList.contains("hidden"))) {
+        switchTab("catalog");
+      }
+
       el("soundToggleBtn").textContent = state.soundEnabled ? "Alarm: WŁ" : "Alarm: WYŁ";
       if (MACHINES.includes(state.profile.machine)) {
         state.machine = state.profile.machine;
@@ -352,6 +387,7 @@
     function openProfileModal() {
       el("nickInput").value = state.profile.nick || "";
       el("roleSelect").value = state.profile.role || "operator";
+      el("pinInput").value = "";
       populateMachineSelect(el("roleSelect").value);
       el("machineSelect").value = state.profile.machine || MACHINES[0];
       el("profileErr").textContent = "";
@@ -361,17 +397,21 @@
 
     el("roleSelect").onchange = () => populateMachineSelect(el("roleSelect").value);
     el("changeProfileBtn").onclick = openProfileModal;
-    el("saveProfileBtn").onclick = async () => {
+    el("saveProfileBtn").onclick = () => {
       const nick = el("nickInput").value.trim();
       const role = el("roleSelect").value === "setter" ? "setter" : "operator";
+      const pin = el("pinInput").value.trim();
       const machine = el("machineSelect").value || MACHINES[0];
       if (!nick) { el("profileErr").textContent = "Podaj ksywkę."; return; }
-      state.profile = { nick, role, machine };
-      localStorage.setItem(PROFILE_KEY, JSON.stringify(state.profile));
+      if (pin !== ROLE_PINS[role]) {
+        el("profileErr").textContent = `Nieprawidłowy PIN dla roli ${roleLabel(role)}.`;
+        return;
+      }
+      state.profile = { nick, role, machine, authOk: true };
+      localStorage.setItem(PROFILE_KEY, JSON.stringify({ nick, role, machine, pin }));
       el("profileModal").classList.remove("show");
       renderProfileUI();
       renderCallsBoard();
-      if (state.api?.syncPresence) await state.api.syncPresence();
     };
 
     // Alarm dźwiękowy i wibracja
@@ -433,7 +473,6 @@
     function renderCallsBoard() {
       const activeCalls = state.calls.filter((c) => c.status !== "done").sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
-      // Tablica "Gdzie są ustawiacze" widoczna dla każdego
       const settersMap = new Map();
       activeCalls.filter((c) => c.status === "accepted" && c.acceptedByNick).forEach((c) => {
         const existing = settersMap.get(c.acceptedByNick);
@@ -451,7 +490,7 @@
         `).join("");
       }
 
-      if (state.profile.role === "setter") {
+      if (isSetter()) {
         const list = el("setterCallsList");
         if (!activeCalls.length) {
           list.innerHTML = '<div class="meta">Brak aktywnych wezwań.</div>';
@@ -492,7 +531,7 @@
 
     document.querySelectorAll("[data-call-type]").forEach((btn) => {
       btn.onclick = () => {
-        if (!state.profile.nick) return openProfileModal();
+        if (!state.profile.authOk) return openProfileModal();
         state.api?.sendCall(btn.dataset.callType);
       };
     });
@@ -547,7 +586,7 @@
       const q = digitsOnly(el("searchDigitsInput").value);
       const box = el("searchResults");
       if (!q) { box.innerHTML = ""; return; }
-      const hits = state.tools.filter((t) => digitsOnly(t.name).includes(q));
+      const hits = state.tools.filter((t) => digitsOnly(t.name).includes(q) && (!t.deletedAt || isSetter()));
       if (!hits.length) {
         box.innerHTML = `<div class="search-hit"><span class="meta">Tłocznik z cyframi <strong>${esc(q)}</strong> nie jest jeszcze zapisany.</span></div>`;
         return;
@@ -606,7 +645,7 @@
             <div class="row">
               <button type="button" data-n>Notatki (${notesCount})</button>
               <button type="button" data-e>${photos.length ? "Edytuj / zdjęcia" : "+ Dodaj zdjęcie"}</button>
-              <button class="danger" type="button" data-d>Do kosza</button>
+              ${isSetter() ? `<button class="danger" type="button" data-d>Do kosza</button>` : ""}
             </div>
             <div class="meta">Dodał: ${esc(t.addedBy || "—")}${t.updatedBy ? ` · Edytował: ${esc(t.updatedBy)}` : ""}</div>
             <div class="thumbs">${photos.map((p, i) => `<img src="${p}" data-i="${i}" alt="tłocznik" />`).join("")}</div>
@@ -619,7 +658,7 @@
         };
         d.querySelectorAll("[data-i]").forEach((img) => img.onclick = () => openLightbox(photos, Number(img.dataset.i)));
         d.querySelector("[data-n]").onclick = () => {
-          if (!state.profile.nick) return openProfileModal();
+          if (!state.profile.authOk) return openProfileModal();
           state.notesToolId = t.id; state.editNoteId = null; el("noteTextInput").value = "";
           el("notesTitle").textContent = "Notatki — " + t.name; el("notesMeta").textContent = "Maszyna: " + t.machine;
           el("noteEditingHint").textContent = "Tryb: nowa notatka"; el("saveNoteBtn").textContent = "Dodaj notatkę";
@@ -627,7 +666,7 @@
           renderNotesList(); el("notesModal").classList.add("show");
         };
         d.querySelector("[data-e]").onclick = () => {
-          if (!state.profile.nick) return openProfileModal();
+          if (!state.profile.authOk) return openProfileModal();
           state.editId = t.id; state.editPhotos = [...photos]; state.editFiles = [];
           el("editMachineMeta").textContent = `Maszyna: ${t.machine} · Dodał: ${t.addedBy || "—"}`;
           el("editNameInput").value = t.name; el("editMsg").textContent = "";
@@ -640,7 +679,7 @@
           };
           drawThumbs(); el("editModal").classList.add("show");
         };
-        d.querySelector("[data-d]").onclick = () => state.api?.moveTrash(t);
+        if (d.querySelector("[data-d]")) d.querySelector("[data-d]").onclick = () => state.api?.moveTrash(t);
         list.appendChild(d);
       });
 
@@ -668,11 +707,6 @@
       });
     }
 
-    function switchTab(tab) {
-      ["catalog","trash","history"].forEach((k) => el("view"+k[0].toUpperCase()+k.slice(1)).classList.toggle("hidden", k !== tab));
-      ["tabCatalog","tabTrash","tabHistory"].forEach((id, i) => el(id).classList.toggle("active", ["catalog","trash","history"][i] === tab));
-    }
-
     el("tabCatalog").onclick = () => switchTab("catalog");
     el("tabTrash").onclick = () => switchTab("trash");
     el("tabHistory").onclick = () => switchTab("history");
@@ -697,7 +731,7 @@
     }
 
     renderMachines(); refreshLabels(); renderProfileUI(); renderCallsBoard();
-    if (!state.profile.nick) openProfileModal();
+    if (!state.profile.authOk) openProfileModal();
   </script>
 
   <script type="module">
@@ -725,51 +759,38 @@
     let initialCallsLoaded = false;
 
     state.api = {
-      moveTrash: async (t) => { if (!state.profile.nick) return openProfileModal(); await updateDoc(doc(db,"tools",t.id),{deletedAt:Date.now(),deletedBy:state.profile.nick}); await addLog(`przeniósł "${t.name}" (${t.machine}) do kosza`); },
-      restore: async (t) => { if (!state.profile.nick) return openProfileModal(); await updateDoc(doc(db,"tools",t.id),{deletedAt:null,deletedBy:null}); await addLog(`przywrócił "${t.name}" (${t.machine}) z kosza`); },
-      purge: async (t) => { if (!state.profile.nick) return openProfileModal(); await deleteDoc(doc(db,"tools",t.id)); await addLog(`trwale usunął "${t.name}" (${t.machine})`); },
+      moveTrash: async (t) => { if (!isSetter()) return; await updateDoc(doc(db,"tools",t.id),{deletedAt:Date.now(),deletedBy:state.profile.nick}); await addLog(`przeniósł "${t.name}" (${t.machine}) do kosza`); },
+      restore: async (t) => { if (!isSetter()) return; await updateDoc(doc(db,"tools",t.id),{deletedAt:null,deletedBy:null}); await addLog(`przywrócił "${t.name}" (${t.machine}) z kosza`); },
+      purge: async (t) => { if (!isSetter()) return; await deleteDoc(doc(db,"tools",t.id)); await addLog(`trwale usunął "${t.name}" (${t.machine})`); },
       sendCall: async (type) => {
+        if (!state.profile.authOk) return openProfileModal();
         const machine = MACHINES.includes(state.profile.machine) ? state.profile.machine : state.machine;
         const recentDup = state.calls.find((c) => c.status !== "done" && c.machine === machine && c.type === type && (Date.now() - (c.createdAt || 0)) < 25000);
         if (recentDup) { el("callMsg").textContent = "To wezwanie zostało już wysłane przed chwilą."; return; }
         const id = `${Date.now()}_${Math.random().toString(36).slice(2,7)}`;
         await setDoc(doc(db, "calls", id), {
-          machine,
-          type,
-          callerNick: state.profile.nick,
-          callerRole: "operator",
-          status: "open",
-          acceptedByNick: null,
-          acceptedByRole: null,
-          acceptedAt: null,
-          doneAt: null,
-          createdAt: Date.now()
+          machine, type, callerNick: state.profile.nick, callerRole: "operator",
+          status: "open", acceptedByNick: null, acceptedByRole: null, acceptedAt: null, doneAt: null, createdAt: Date.now()
         });
         await addLog(`wezwał ustawiacza (${type}) na ${machine}`);
         el("callMsg").textContent = `Wysłano: ${type} (${machine}).`;
       },
       acceptCall: async (call) => {
-        const now = Date.now();
+        if (!isSetter()) return;
         await updateDoc(doc(db, "calls", call.id), {
-          status: "accepted",
-          acceptedByNick: state.profile.nick,
-          acceptedByRole: "setter",
-          acceptedAt: now
+          status: "accepted", acceptedByNick: state.profile.nick, acceptedByRole: "setter", acceptedAt: Date.now()
         });
         await addLog(`podjął wezwanie "${call.type}" na ${call.machine}`);
       },
       finishCall: async (call) => {
-        await updateDoc(doc(db, "calls", call.id), {
-          status: "done",
-          doneAt: Date.now(),
-          doneByNick: state.profile.nick
-        });
+        if (!isSetter()) return;
+        await updateDoc(doc(db, "calls", call.id), { status: "done", doneAt: Date.now(), doneByNick: state.profile.nick });
         await addLog(`zakończył wezwanie "${call.type}" na ${call.machine}`);
       }
     };
 
     el("addToolForm").onsubmit = async (e) => {
-      e.preventDefault(); if (!state.profile.nick) return openProfileModal();
+      e.preventDefault(); if (!state.profile.authOk) return openProfileModal();
       const name = el("toolNameInput").value.trim(); if (!name) return;
       if (state.tools.some((t) => !t.deletedAt && t.machine === state.machine && norm(t.name) === norm(name))) { el("formMsg").textContent = "Taki tłocznik już istnieje na tej maszynie."; return; }
       el("formMsg").textContent = "Zapisywanie...";
@@ -782,6 +803,7 @@
     };
 
     el("saveEditBtn").onclick = async () => {
+      if (!state.profile.authOk) return openProfileModal();
       const cur = state.tools.find((x) => x.id === state.editId); if (!cur) return;
       const name = el("editNameInput").value.trim(); if (!name) return;
       el("saveEditBtn").disabled = true; el("editMsg").textContent = "Zapisywanie...";
@@ -796,6 +818,7 @@
     };
 
     el("saveNoteBtn").onclick = async () => {
+      if (!state.profile.authOk) return openProfileModal();
       const t = state.tools.find((x) => x.id === state.notesToolId); if (!t) return;
       const text = el("noteTextInput").value.trim(); if (!text) return;
       const notes = Array.isArray(t.notes) ? [...t.notes] : []; const now = Date.now();
@@ -812,12 +835,14 @@
     };
 
     el("exportJsonBtn").onclick = () => {
+      if (!isSetter()) return;
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([JSON.stringify({ exportedAt:new Date().toISOString(), tools:state.tools }, null, 2)], { type:"application/json" }));
       a.download = "katalog-ustawiaczy-backup.json"; a.click();
     };
-    el("importJsonBtn").onclick = () => el("importJsonInput").click();
+    el("importJsonBtn").onclick = () => { if (isSetter()) el("importJsonInput").click(); };
     el("importJsonInput").onchange = async (e) => {
+      if (!isSetter()) return;
       const f = e.target.files?.[0]; if (!f) return;
       const data = JSON.parse(await f.text());
       for (const t of (data.tools || [])) {
@@ -846,7 +871,7 @@
         }
         const newOpen = state.calls.filter((c) => c.status === "open" && !state.seenCallIds.has(c.id));
         state.calls.forEach((c) => state.seenCallIds.add(c.id));
-        if (state.profile.role === "setter" && newOpen.length) {
+        if (isSetter() && newOpen.length) {
           triggerAlarmForCall(newOpen[newOpen.length - 1]);
         }
       }, (e) => setStatus("Błąd wezwań: " + e.code, "err"));
