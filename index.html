@@ -4,18 +4,19 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Katalog Ustawiaczy</title>
+  <link rel="manifest" href="./manifest.json" />
   <style>
     :root {
-      --bg: #0f141a;
-      --panel: #18202a;
-      --panel-2: #202a37;
-      --text: #eef2f6;
-      --muted: #9fb0c3;
+      --bg: #0b1016;
+      --panel: #141c24;
+      --panel-2: #1c2631;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
       --accent: #f59e0b;
       --accent-2: #d97706;
       --danger: #ef4444;
       --ok: #22c55e;
-      --border: #2c3a4b;
+      --border: #2a3746;
     }
     * { box-sizing: border-box; }
     body {
@@ -23,60 +24,85 @@
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding-bottom: 84px;
+      padding-bottom: 36px;
     }
     header {
       position: sticky;
       top: 0;
       z-index: 20;
-      background: rgba(15, 20, 26, 0.96);
+      background: rgba(11, 16, 22, 0.96);
+      backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--border);
-      padding: 12px 14px;
+      padding: 10px 14px;
       display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
+      gap: 10px;
       align-items: center;
       justify-content: space-between;
     }
-    .brand { font-weight: 700; font-size: 1.05rem; }
-    .status { font-size: 0.78rem; color: var(--muted); }
+    .brand { font-weight: 700; font-size: 1rem; line-height: 1.2; }
+    .status { font-size: 0.76rem; color: var(--muted); }
     .status.ok { color: var(--ok); }
     .status.err { color: var(--danger); }
-    .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    button, input, select {
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    button, input {
       border-radius: 10px;
       border: 1px solid var(--border);
       background: var(--panel-2);
       color: var(--text);
       padding: 9px 12px;
-      font-size: 0.95rem;
+      font-size: 0.92rem;
     }
-    button { cursor: pointer; font-weight: 600; }
+    button { cursor: pointer; font-weight: 600; white-space: nowrap; }
     button.primary { background: var(--accent); color: #111; border-color: var(--accent-2); }
-    button.danger { background: #3b171b; border-color: #7f1d1d; color: #fecaca; }
-    button.active { outline: 2px solid var(--accent); }
-    main { max-width: 960px; margin: 0 auto; padding: 14px; }
-    .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+    button.danger { background: #3a161a; border-color: #7f1d1d; color: #fecaca; }
+    button.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+    main { max-width: 960px; margin: 0 auto; padding: 12px 14px; }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 12px;
+      scrollbar-width: none;
+    }
+    .tabs::-webkit-scrollbar { display: none; }
     .machines {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(115px, 1fr));
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 8px;
-      margin-bottom: 16px;
+      margin-bottom: 12px;
     }
+    @media (max-width: 420px) {
+      .machines { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    .machines button { padding: 10px 6px; font-size: 0.88rem; }
     .card {
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 14px;
       padding: 14px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
     .form-grid {
       display: grid;
       grid-template-columns: 1fr;
       gap: 10px;
     }
-    @media (min-width: 640px) {
-      .form-grid { grid-template-columns: 2fr 1fr auto; }
+    @media (min-width: 680px) {
+      .form-grid { grid-template-columns: 2fr auto auto; align-items: center; }
+    }
+    .file-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border-radius: 10px;
+      border: 1px dashed #475569;
+      background: var(--panel-2);
+      padding: 10px 12px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
     }
     .tools-list { display: grid; gap: 10px; }
     .tool-item {
@@ -135,49 +161,50 @@
       <div id="connStatus" class="status">Łączenie z bazą...</div>
     </div>
     <div class="row">
-      <span id="nickBadge" class="meta">Ksywka: —</span>
-      <button id="changeNickBtn" type="button">Zmień ksywkę</button>
+      <span id="nickBadge" class="meta">Kazek</span>
+      <button id="changeNickBtn" type="button">Zmień</button>
     </div>
   </header>
 
   <main>
     <div class="tabs">
-      <button id="tabCatalog" class="active" type="button">Katalog maszyn</button>
-      <button id="tabTrash" type="button">Kosz (30 dni)</button>
+      <button id="tabCatalog" class="active" type="button">Katalog</button>
+      <button id="tabTrash" type="button">Kosz (30d)</button>
       <button id="tabHistory" type="button">Historia</button>
-      <button id="exportJsonBtn" type="button">Eksport JSON</button>
-      <label class="row" style="margin:0;">
-        <input id="importJsonInput" type="file" accept="application/json" class="hidden" />
-        <button id="importJsonBtn" type="button">Import JSON</button>
-      </label>
+      <button id="exportJsonBtn" type="button">Eksport</button>
+      <input id="importJsonInput" type="file" accept="application/json" class="hidden" />
+      <button id="importJsonBtn" type="button">Import</button>
     </div>
 
     <section id="viewCatalog">
       <div id="machinesGrid" class="machines"></div>
 
       <div class="card">
-        <h3 id="selectedMachineTitle" style="margin:0 0 10px;">Maszyna: PM 170</h3>
+        <h3 id="selectedMachineTitle" style="margin:0 0 10px;font-size:1rem;">Maszyna: PM 170</h3>
         <form id="addToolForm" class="form-grid">
           <input id="toolNameInput" type="text" placeholder="Wpisz tłocznik" required />
-          <input id="toolPhotoInput" type="file" accept="image/*" capture="environment" multiple />
+          <label class="file-btn" for="toolPhotoInput">
+            <span id="photoLabel">Zdjęcia (aparat / galeria)</span>
+          </label>
+          <input id="toolPhotoInput" type="file" accept="image/*" capture="environment" multiple class="hidden" />
           <button class="primary" type="submit">Dodaj tłocznik</button>
         </form>
         <div id="formMsg" class="meta" style="margin-top:8px;"></div>
       </div>
 
       <div class="card">
-        <h3 style="margin:0 0 10px;">Tłoczniki na maszynie</h3>
+        <h3 style="margin:0 0 10px;font-size:1rem;">Tłoczniki na maszynie</h3>
         <div id="toolsList" class="tools-list"></div>
       </div>
     </section>
 
     <section id="viewTrash" class="card hidden">
-      <h3 style="margin:0 0 10px;">Kosz (pozycje starsze niż 30 dni są pomijane)</h3>
+      <h3 style="margin:0 0 10px;font-size:1rem;">Kosz (pozycje starsze niż 30 dni są pomijane)</h3>
       <div id="trashList" class="tools-list"></div>
     </section>
 
     <section id="viewHistory" class="card hidden">
-      <h3 style="margin:0 0 10px;">Historia zmian brygady</h3>
+      <h3 style="margin:0 0 10px;font-size:1rem;">Historia zmian brygady</h3>
       <div id="historyList"></div>
     </section>
   </main>
@@ -186,7 +213,7 @@
     <div class="modal">
       <h3 style="margin:0;">Podaj swoją ksywkę</h3>
       <div class="meta">Będzie widoczna przy dodanych tłocznikach i w historii zmian.</div>
-      <input id="nickInput" type="text" placeholder="np. Paweł" maxlength="32" />
+      <input id="nickInput" type="text" placeholder="np. Kazek" maxlength="32" />
       <button id="saveNickBtn" class="primary" type="button">Zapisz i wejdź</button>
     </div>
   </div>
@@ -228,7 +255,7 @@
     function setNick(val) {
       nickname = val.trim();
       localStorage.setItem(NICK_KEY, nickname);
-      el("nickBadge").textContent = `Ksywka: ${nickname || "—"}`;
+      el("nickBadge").textContent = nickname || "—";
       el("nickModal").classList.remove("show");
     }
 
@@ -242,6 +269,11 @@
     el("saveNickBtn").addEventListener("click", () => {
       if (!el("nickInput").value.trim()) return;
       setNick(el("nickInput").value);
+    });
+
+    el("toolPhotoInput").addEventListener("change", (e) => {
+      const count = e.target.files?.length || 0;
+      el("photoLabel").textContent = count ? `Wybrano zdjęć: ${count}` : "Zdjęcia (aparat / galeria)";
     });
 
     function switchTab(tab) {
@@ -306,7 +338,7 @@
             <strong>${escapeHtml(t.name)} <span class="meta">(${escapeHtml(t.machine)})</span></strong>
             <div class="row">
               <button type="button" data-restore="${t.id}">Przywróć</button>
-              <button class="danger" type="button" data-purge="${t.id}">Usuń na stałe</button>
+              <button class="danger" type="button" data-purge="${t.id}">Usuń</button>
             </div>
           </div>
           <div class="meta">Usunął: ${escapeHtml(t.deletedBy || "—")}</div>
@@ -386,6 +418,7 @@
       await addLog(`dodał tłocznik "${rawName}" na ${currentMachine}`);
       el("toolNameInput").value = "";
       el("toolPhotoInput").value = "";
+      el("photoLabel").textContent = "Zdjęcia (aparat / galeria)";
       el("formMsg").textContent = "Zapisano w bazie.";
     });
 
@@ -439,7 +472,7 @@
 
     renderMachines();
     if (!nickname) openNickModal();
-    else el("nickBadge").textContent = `Ksywka: ${nickname}`;
+    else el("nickBadge").textContent = nickname;
 
     onAuthStateChanged(auth, (user) => {
       if (!user) return;
