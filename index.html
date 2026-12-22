@@ -417,21 +417,12 @@
     async function sendNtfyPush({ machine, type, callerNick }) {
       const topic = (state.profile.ntfyTopic || DEFAULT_NTFY_TOPIC || "").trim();
       if (!topic) { el("callMsg").textContent = "Brak tematu ntfy."; return; }
-      const url = `https://ntfy.sh/${encodeURIComponent(topic)}`;
-      const body = `${machine} | ${type} | Wzywa: ${callerNick}`;
+      const title = encodeURIComponent(`Wezwanie ${machine}`);
+      const msg = encodeURIComponent(`${machine} | ${type} | Wzywa: ${callerNick}`);
+      const url = `https://ntfy.sh/${encodeURIComponent(topic)}?title=${title}&message=${msg}&priority=5&tags=warning`;
       try {
-        await fetch(url, {
-          method: "POST",
-          mode: "no-cors",
-          cache: "no-store",
-          headers: {
-            "Title": `Wezwanie ${machine}`,
-            "Priority": "5",
-            "Tags": "warning"
-          },
-          body
-        });
-        el("callMsg").textContent = `Firestore OK, wysłano POST do ntfy (${topic}).`;
+        await fetch(url, { method: "GET", mode: "no-cors", cache: "no-store" });
+        el("callMsg").textContent = `Firestore OK, wysłano GET do ntfy (${topic}).`;
       } catch (err) {
         el("callMsg").textContent = `Firestore OK, błąd ntfy (${topic}): ${err?.message || err}`;
       }
