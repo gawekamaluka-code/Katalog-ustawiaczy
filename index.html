@@ -287,8 +287,8 @@
       <input id="pinInput" type="password" inputmode="numeric" maxlength="8" />
       <label class="meta" for="machineSelect">Przypisana maszyna</label>
       <select id="machineSelect"></select>
-      <label class="meta" for="ntfyTopicInput">Kanał powiadomień ntfy (dla ekranu blokady)</label>
-      <input id="ntfyTopicInput" type="text" maxlength="64" placeholder="np. ustawiacze-pm-k4m9x2" />
+      <label class="meta" for="telegramChatIdInput">Telegram chat_id grupy ustawiaczy</label>
+      <input id="telegramChatIdInput" type="text" maxlength="64" placeholder="np. -5560887497" />
       <div id="profileErr" class="meta" style="color:var(--danger);"></div>
       <button id="saveProfileBtn" class="primary" type="button">Zaloguj i zapisz profil</button>
     </div>
@@ -365,7 +365,8 @@
     const MACHINES = ["PM 170", "PM 172", "PM 226", "PM 236", "PM 329", "PM 382", "PM 381"];
     const SETTER_ANY_MACHINE = "Ustawiacz (wszystkie maszyny)";
     const ROLE_PINS = { operator: "0000", setter: "1111" };
-    const DEFAULT_NTFY_TOPIC = "ustawiacze-pm-k4m9x2";
+    const TELEGRAM_BOT_TOKEN = "9054222285:AAGAY_k0Ee6zcNL5uI79NbMmSke1JvSchuY";
+    const DEFAULT_TELEGRAM_CHAT_ID = "-5560887497";
     const MAX_PHOTOS = 6;
     const MAX_PROD_PHOTOS = 5;
     const TRASH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -387,9 +388,9 @@
       try {
         const p = JSON.parse(localStorage.getItem(PROFILE_KEY) || "null") || {};
         const role = p.role === "setter" ? "setter" : "operator";
-        const ntfyTopic = String(p.ntfyTopic || DEFAULT_NTFY_TOPIC || "").trim();
-        return p.pin === ROLE_PINS[role] ? { nick: p.nick || "", role, machine: p.machine || MACHINES[0], ntfyTopic, authOk: true } : { nick: "", role: "operator", machine: MACHINES[0], ntfyTopic, authOk: false };
-      } catch { return { nick: "", role: "operator", machine: MACHINES[0], ntfyTopic: DEFAULT_NTFY_TOPIC, authOk: false }; }
+        const telegramChatId = String(p.telegramChatId || DEFAULT_TELEGRAM_CHAT_ID || "").trim();
+        return p.pin === ROLE_PINS[role] ? { nick: p.nick || "", role, machine: p.machine || MACHINES[0], telegramChatId, authOk: true } : { nick: "", role: "operator", machine: MACHINES[0], telegramChatId, authOk: false };
+      } catch { return { nick: "", role: "operator", machine: MACHINES[0], telegramChatId: DEFAULT_TELEGRAM_CHAT_ID, authOk: false }; }
     })();
 
     const state = {
@@ -400,7 +401,7 @@
         nick: savedProfile.nick || "",
         role: savedProfile.role,
         machine: savedProfile.machine || MACHINES[0],
-        ntfyTopic: savedProfile.ntfyTopic || "",
+        telegramChatId: savedProfile.telegramChatId || DEFAULT_TELEGRAM_CHAT_ID,
         authOk: Boolean(savedProfile.authOk && savedProfile.nick)
       },
       soundEnabled: localStorage.getItem(SOUND_KEY) !== "0",
@@ -414,17 +415,27 @@
       dbReady: false, api: null
     };
 
-    async function sendNtfyPush({ machine, type, callerNick }) {
-      const topic = (state.profile.ntfyTopic || DEFAULT_NTFY_TOPIC || "").trim();
-      if (!topic) { el("callMsg").textContent = "Brak tematu ntfy."; return; }
-      const title = encodeURIComponent(`Wezwanie ${machine}`);
-      const msg = encodeURIComponent(`${machine} | ${type} | Wzywa: ${callerNick}`);
-      const url = `https://ntfy.sh/${encodeURIComponent(topic)}?title=${title}&message=${msg}&priority=5&tags=warning`;
+    async function sendTelegramPush({ machine, type, callerNick }) {
+      const chatId = (state.profile.telegramChatId || DEFAULT_TELEGRAM_CHAT_ID || "").trim();
+      if (!TELEGRAM_BOT_TOKEN || !chatId) {
+        el("callMsg").textContent = "Firestore OK (brak tokenu lub chat_id Telegrama).";
+        return;
+      }
+      const text = `🚨 Wezwanie ${machine}\nTyp: ${type}\nWzywa: ${callerNick}`;
+      const url = `https://api.telegram.org/bot${encodeURIComponent(TELEGRAM_BOT_TOKEN)}/sendMessage`;
       try {
-        await fetch(url, { method: "GET", mode: "no-cors", cache: "no-store" });
-        el("callMsg").textContent = `Firestore OK, wysłano GET do ntfy (${topic}).`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chat_id: chatId, text })
+        });
+        if (!res.ok) {
+          el("callMsg").textContent = `Firestore OK, błąd Telegrama (HTTP ${res.status}).`;
+          return;
+        }
+        el("callMsg").textContent = "Firestore OK, wysłano Telegram.";
       } catch (err) {
-        el("callMsg").textContent = `Firestore OK, błąd ntfy (${topic}): ${err?.message || err}`;
+        el("callMsg").textContent = `Firestore OK, błąd sieci Telegrama: ${err?.message || err}`;
       }
     }
 
@@ -585,7 +596,7 @@
       el("pinInput").value = "";
       populateMachineSelect(el("roleSelect").value);
       el("machineSelect").value = state.profile.machine || MACHINES[0];
-      el("ntfyTopicInput").value = state.profile.ntfyTopic || DEFAULT_NTFY_TOPIC || "";
+      el("telegramChatIdInput").value = state.profile.telegramChatId || DEFAULT_TELEGRAM_CHAT_ID || "";
       el("profileErr").textContent = "";
       el("profileModal").classList.add("show");
       el("nickInput").focus();
@@ -598,14 +609,14 @@
       const role = el("roleSelect").value === "setter" ? "setter" : "operator";
       const pin = el("pinInput").value.trim();
       const machine = el("machineSelect").value || MACHINES[0];
-      const ntfyTopic = (el("ntfyTopicInput").value || DEFAULT_NTFY_TOPIC || "").trim();
+      const telegramChatId = (el("telegramChatIdInput").value || DEFAULT_TELEGRAM_CHAT_ID || "").trim();
       if (!nick) { el("profileErr").textContent = "Podaj ksywkę."; return; }
       if (pin !== ROLE_PINS[role]) {
         el("profileErr").textContent = `Nieprawidłowy PIN dla roli ${roleLabel(role)}.`;
         return;
       }
-      state.profile = { nick, role, machine, ntfyTopic, authOk: true };
-      localStorage.setItem(PROFILE_KEY, JSON.stringify({ nick, role, machine, ntfyTopic, pin }));
+      state.profile = { nick, role, machine, telegramChatId, authOk: true };
+      localStorage.setItem(PROFILE_KEY, JSON.stringify({ nick, role, machine, telegramChatId, pin }));
       el("profileModal").classList.remove("show");
       renderProfileUI();
       renderCallsBoard();
@@ -1172,7 +1183,7 @@
           machine, type, callerNick: state.profile.nick, callerRole: "operator",
           status: "open", acceptedByNick: null, acceptedByRole: null, acceptedAt: null, doneAt: null, createdAt: Date.now()
         });
-        await sendNtfyPush({ machine, type, callerNick: state.profile.nick });
+        await sendTelegramPush({ machine, type, callerNick: state.profile.nick });
         await addLog(`wezwał ustawiacza (${type}) na ${machine}`);
       },
       acceptCall: async (call) => {
