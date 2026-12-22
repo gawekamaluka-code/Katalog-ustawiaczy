@@ -214,9 +214,9 @@
         Wariant 2: każda strona zapisuje się jako osobny dokument w <code>production_reports/current/pages</code>. Auto-wygasanie po 8 godzinach.
       </div>
       <div class="photo-actions" style="margin-bottom:10px;">
-        <label class="file-btn" for="prodCameraInput">Aparat</label>
+        <button id="prodCameraBtn" class="file-btn" type="button">Aparat</button>
         <input id="prodCameraInput" type="file" accept="image/*" capture="environment" class="hidden" />
-        <label class="file-btn" for="prodGalleryInput">Galeria</label>
+        <button id="prodGalleryBtn" class="file-btn" type="button">Galeria</button>
         <input id="prodGalleryInput" type="file" accept="image/*" multiple class="hidden" />
       </div>
       <div id="prodReportMsg" class="meta" style="margin-bottom:10px;"></div>
@@ -1037,8 +1037,36 @@
       }
     }
 
-    el("prodCameraInput").onchange = async (e) => { const f = e.target.files; e.target.value = ""; await handleProdReportFiles(f); };
-    el("prodGalleryInput").onchange = async (e) => { const f = e.target.files; e.target.value = ""; await handleProdReportFiles(f); };
+    function bindProdPicker(btnId, inputId) {
+      const btn = el(btnId);
+      const input = el(inputId);
+      if (!btn || !input) return;
+
+      btn.addEventListener("click", () => {
+        el("prodReportMsg").textContent = "Otwieranie wyboru zdjęcia...";
+        input.value = "";
+        input.click();
+      });
+
+      input.addEventListener("change", async (e) => {
+        try {
+          const files = Array.from(e.target.files || []);
+          el("prodReportMsg").textContent = `Odebrano plików: ${files.length}`;
+          if (!files.length) {
+            el("prodReportMsg").textContent = "Nie zwrócono pliku z galerii (spróbuj zdjęcia z pamięci telefonu).";
+            return;
+          }
+          await handleProdReportFiles(files);
+        } catch (err) {
+          el("prodReportMsg").textContent = "Wyjątek onchange: " + (err?.message || err);
+        } finally {
+          input.value = "";
+        }
+      });
+    }
+
+    bindProdPicker("prodCameraBtn", "prodCameraInput");
+    bindProdPicker("prodGalleryBtn", "prodGalleryInput");
 
     setInterval(() => {
       if (!state.dbReady) return;
