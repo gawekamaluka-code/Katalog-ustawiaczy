@@ -30,7 +30,7 @@
     main { max-width: 960px; margin: 0 auto; padding: 12px 14px; }
     .tabs { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 12px; }
     .machines { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
-    @media (max-width: 420px) { .machines { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 420px) { .machines { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
     .machines button { padding: 10px 6px; font-size: .88rem; }
     .card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
     .search-card {
@@ -84,12 +84,18 @@
     .rank-table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: .9rem; }
     .rank-table th, .rank-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); }
     .rank-table th { color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+    .report-preview-box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
     .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.84); display: none; align-items: center; justify-content: center; padding: 14px; z-index: 60; }
     .modal-backdrop.show { display: flex; }
     .modal { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px; width: 100%; max-width: 520px; max-height: 92vh; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
     .alarm-modal { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(245,158,11,.35); }
     .lightbox-modal { max-width: 920px; background: #0b1016; }
     .lightbox-img { width: 100%; max-height: 70vh; object-fit: contain; border-radius: 10px; background: #05080c; }
+    .fullscreen-viewer { position: fixed; inset: 0; z-index: 90; background: #000; display: none; flex-direction: column; width: 100vw; height: 100dvh; }
+    .fullscreen-viewer.show { display: flex; }
+    .fullscreen-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 2; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; background: linear-gradient(180deg, rgba(0,0,0,.78), transparent); }
+    .fullscreen-nav { position: absolute; bottom: 14px; left: 12px; right: 12px; z-index: 2; display: flex; justify-content: space-between; gap: 8px; }
+    .fullscreen-img { width: 100vw; height: 100dvh; object-fit: contain; display: block; }
     .hidden { display: none; }
   </style>
 </head>
@@ -108,6 +114,7 @@
   <main>
     <div class="tabs">
       <button id="tabCatalog" class="active" type="button">Katalog</button>
+      <button id="tabReportProd" type="button">Plan produkcji</button>
       <button id="tabTrash" type="button">Kosz (30d)</button>
       <button id="tabHistory" type="button">Historia (dziś)</button>
       <button id="tabReport" type="button" class="hidden">Raport / Ranking</button>
@@ -169,13 +176,13 @@
       </div>
 
       <div class="card">
-        <h3 class="section-title">Wybierz maszynę lub Plan produkcji</h3>
+        <h3 class="section-title">Wybierz maszynę do zapisu tłocznika</h3>
         <div id="machinesGrid" class="machines"></div>
       </div>
 
       <div class="card">
         <h3 id="selectedMachineTitle" class="section-title">Maszyna: PM 170</h3>
-        <div id="photoLimitInfo" class="meta" style="margin-bottom:10px;">Limit: maksymalnie 6 zdjęć na tłocznik (automatyczna kompresja).</div>
+        <div class="meta" style="margin-bottom:10px;">Limit: maksymalnie 6 zdjęć na tłocznik (automatyczna kompresja).</div>
         <form id="addToolForm" class="form-grid">
           <input id="toolNameInput" type="text" placeholder="Wpisz tłocznik" required />
           <div class="photo-actions">
@@ -184,14 +191,37 @@
             <label id="addGalleryLabel" class="file-btn" for="addGalleryInput">Galeria</label>
             <input id="addGalleryInput" type="file" accept="image/*" multiple class="hidden" />
           </div>
-          <button id="addToolSubmitBtn" class="primary" type="submit">Dodaj tłocznik</button>
+          <button class="primary" type="submit">Dodaj tłocznik</button>
         </form>
         <div id="formMsg" class="meta" style="margin-top:8px;"></div>
       </div>
 
       <div class="card">
-        <h3 id="toolsListTitle" class="section-title">Tłoczniki na maszynie</h3>
+        <h3 class="section-title">Tłoczniki na maszynie</h3>
         <div id="toolsList" class="tools-list"></div>
+      </div>
+    </section>
+
+    <section id="viewReportProd" class="card hidden">
+      <div class="tool-top" style="margin-bottom:8px;">
+        <h3 class="section-title" style="margin:0;">Plan produkcji <span class="badge open">max 5 zdj. · 1 dokument · 8h</span></h3>
+        <div class="row">
+          <button id="openProdFullscreenBtn" class="info" type="button" disabled>Pełny ekran</button>
+          <button id="clearProdReportBtn" class="danger" type="button" disabled>Wyczyść plan</button>
+        </div>
+      </div>
+      <div class="meta" style="margin-bottom:10px;">
+        Wariant 1: wszystkie zdjęcia (do 5 szt.) są mocno kompresowane i trzymane w jednym dokumencie <code>production_reports/current</code>. Auto-wygasanie po 8 godzinach.
+      </div>
+      <div class="photo-actions" style="margin-bottom:10px;">
+        <label class="file-btn" for="prodCameraInput">Aparat</label>
+        <input id="prodCameraInput" type="file" accept="image/*" capture="environment" class="hidden" />
+        <label class="file-btn" for="prodGalleryInput">Galeria</label>
+        <input id="prodGalleryInput" type="file" accept="image/*" multiple class="hidden" />
+      </div>
+      <div id="prodReportMsg" class="meta" style="margin-bottom:10px;"></div>
+      <div id="prodReportBox" class="report-preview-box">
+        <div class="meta">Brak aktywnych zdjęć planu produkcji.</div>
       </div>
     </section>
 
@@ -230,6 +260,18 @@
     </section>
   </main>
 
+  <div id="prodFullscreenViewer" class="fullscreen-viewer" role="dialog" aria-modal="true">
+    <div class="fullscreen-bar">
+      <span id="prodFullscreenMeta" class="meta">Plan produkcji</span>
+      <button id="closeProdFullscreenBtn" type="button">Zamknij</button>
+    </div>
+    <img id="prodFullscreenImg" class="fullscreen-img" src="" alt="Plan produkcji pełny ekran" />
+    <div class="fullscreen-nav">
+      <button id="prodPrevBtn" type="button">← Poprzednie</button>
+      <button id="prodNextBtn" type="button">Następne →</button>
+    </div>
+  </div>
+
   <div id="profileModal" class="modal-backdrop">
     <div class="modal">
       <h3 style="margin:0;">Twój profil na hali</h3>
@@ -266,7 +308,7 @@
 
   <div id="editModal" class="modal-backdrop">
     <div class="modal">
-      <h3 id="editModalTitle" style="margin:0;">Edycja tłocznika</h3>
+      <h3 style="margin:0;">Edycja tłocznika</h3>
       <div id="editMachineMeta" class="meta"></div>
       <input id="editNameInput" type="text" placeholder="Nazwa tłocznika" required />
       <div id="editLimitInfo" class="meta"></div>
@@ -320,14 +362,13 @@
   </div>
 
   <script>
-    const PRESSES = ["PM 170", "PM 172", "PM 226", "PM 236", "PM 329", "PM 382", "PM 381"];
-    const PLAN_PROD = "Plan produkcji";
-    const MACHINES = [...PRESSES, PLAN_PROD];
+    const MACHINES = ["PM 170", "PM 172", "PM 226", "PM 236", "PM 329", "PM 382", "PM 381"];
     const SETTER_ANY_MACHINE = "Ustawiacz (wszystkie maszyny)";
     const ROLE_PINS = { operator: "0000", setter: "1111" };
     const DEFAULT_NTFY_TOPIC = "ustawiacze-pm-k4m9x2";
     const MAX_PHOTOS = 6;
-    const MAX_PROD_REPORT_PHOTOS = 5;
+    const MAX_PROD_PHOTOS = 5;
+    const MAX_DOC_BYTES = 950000;
     const TRASH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
     const REPORT_TTL_MS = 8 * 60 * 60 * 1000;
     const PROFILE_KEY = "katalog_ustawiaczy_profile_v2";
@@ -343,25 +384,23 @@
     };
     const monthKey = (ts = Date.now()) => todayKey(ts).slice(0, 7);
 
-    const isPlanProd = (name = state.machine) => name === PLAN_PROD;
-    const photoLimitFor = (name = state.machine) => isPlanProd(name) ? MAX_PROD_REPORT_PHOTOS : MAX_PHOTOS;
-
     const savedProfile = (() => {
       try {
         const p = JSON.parse(localStorage.getItem(PROFILE_KEY) || "null") || {};
         const role = p.role === "setter" ? "setter" : "operator";
         const ntfyTopic = String(p.ntfyTopic || DEFAULT_NTFY_TOPIC || "").trim();
-        return p.pin === ROLE_PINS[role] ? { nick: p.nick || "", role, machine: p.machine || PRESSES[0], ntfyTopic, authOk: true } : { nick: "", role: "operator", machine: PRESSES[0], ntfyTopic, authOk: false };
-      } catch { return { nick: "", role: "operator", machine: PRESSES[0], ntfyTopic: DEFAULT_NTFY_TOPIC, authOk: false }; }
+        return p.pin === ROLE_PINS[role] ? { nick: p.nick || "", role, machine: p.machine || MACHINES[0], ntfyTopic, authOk: true } : { nick: "", role: "operator", machine: MACHINES[0], ntfyTopic, authOk: false };
+      } catch { return { nick: "", role: "operator", machine: MACHINES[0], ntfyTopic: DEFAULT_NTFY_TOPIC, authOk: false }; }
     })();
 
     const state = {
-      machine: MACHINES.includes(savedProfile.machine) ? savedProfile.machine : PRESSES[0],
-      tools: [], logs: [], calls: [], presence: [], reports: [], prodReports: [],
+      machine: MACHINES.includes(savedProfile.machine) ? savedProfile.machine : MACHINES[0],
+      tools: [], logs: [], calls: [], presence: [], reports: [],
+      prodReport: null,
       profile: {
         nick: savedProfile.nick || "",
         role: savedProfile.role,
-        machine: savedProfile.machine || PRESSES[0],
+        machine: savedProfile.machine || MACHINES[0],
         ntfyTopic: savedProfile.ntfyTopic || "",
         authOk: Boolean(savedProfile.authOk && savedProfile.nick)
       },
@@ -370,8 +409,9 @@
       activeAlarmCall: null,
       alarmTimer: null,
       expandedIds: new Set(),
-      editId: null, editIsPlan: false, editPhotos: [], addFiles: [], editFiles: [],
+      editId: null, editPhotos: [], addFiles: [], editFiles: [],
       notesToolId: null, editNoteId: null, lbPhotos: [], lbIdx: 0,
+      prodFsPhotos: [], prodFsIdx: 0, prodFsMeta: "",
       dbReady: false, api: null
     };
 
@@ -408,40 +448,112 @@
         opt.textContent = SETTER_ANY_MACHINE;
         sel.appendChild(opt);
       }
-      PRESSES.forEach((m) => {
+      MACHINES.forEach((m) => {
         const opt = document.createElement("option");
         opt.value = m; opt.textContent = m;
         sel.appendChild(opt);
       });
-      sel.value = Array.from(sel.options).some((o) => o.value === prev) ? prev : PRESSES[0];
+      sel.value = Array.from(sel.options).some((o) => o.value === prev) ? prev : MACHINES[0];
     }
 
     function switchTab(tab) {
       if ((tab === "history" || tab === "trash") && !isSetter()) tab = "catalog";
       if (tab === "report" && !isKazek()) tab = "catalog";
-      const map = { catalog: "viewCatalog", trash: "viewTrash", history: "viewHistory", report: "viewReport" };
+      const map = { catalog: "viewCatalog", reportProd: "viewReportProd", trash: "viewTrash", history: "viewHistory", report: "viewReport" };
       Object.entries(map).forEach(([k, id]) => el(id).classList.toggle("hidden", k !== tab));
-      ["tabCatalog","tabTrash","tabHistory","tabReport"].forEach((id, i) => el(id).classList.toggle("active", ["catalog","trash","history","report"][i] === tab));
+      ["tabCatalog","tabReportProd","tabTrash","tabHistory","tabReport"].forEach((id, i) => el(id).classList.toggle("active", ["catalog","reportProd","trash","history","report"][i] === tab));
       if (tab === "report" && isKazek()) state.api?.loadReports();
+      if (tab === "reportProd") renderProdReport();
     }
 
-    function syncMachineFormLabels() {
-      const plan = isPlanProd();
-      el("selectedMachineTitle").textContent = plan ? "Plan produkcji (8h)" : "Maszyna: " + state.machine;
-      el("photoLimitInfo").textContent = plan
-        ? `Limit: maksymalnie ${MAX_PROD_REPORT_PHOTOS} zdjęć w planie produkcji (auto-usuwanie po 8h, automatyczna kompresja).`
-        : `Limit: maksymalnie ${MAX_PHOTOS} zdjęć na tłocznik (automatyczna kompresja).`;
-      el("toolNameInput").placeholder = plan ? "Wpisz opis / zmianę (np. Zmiana I)" : "Wpisz tłocznik";
-      el("addToolSubmitBtn").textContent = plan ? "Dodaj do planu" : "Dodaj tłocznik";
-      el("toolsListTitle").textContent = plan ? "Wpisy planu produkcji (ostatnie 8h)" : "Tłoczniki na maszynie";
+    function getActiveProdPhotos() {
+      const r = state.prodReport;
+      if (!r || !Array.isArray(r.photos) || !r.photos.length) return [];
+      if ((Date.now() - Number(r.createdAt || 0)) >= REPORT_TTL_MS) return [];
+      return r.photos.slice(0, MAX_PROD_PHOTOS);
     }
+
+    function drawProdFullscreen() {
+      const photos = state.prodFsPhotos;
+      if (!photos.length) return;
+      state.prodFsIdx = Math.max(0, Math.min(state.prodFsIdx, photos.length - 1));
+      el("prodFullscreenImg").src = photos[state.prodFsIdx];
+      el("prodFullscreenMeta").textContent = `${state.prodFsMeta} · ${state.prodFsIdx + 1} / ${photos.length}`;
+      el("prodPrevBtn").disabled = state.prodFsIdx <= 0;
+      el("prodNextBtn").disabled = state.prodFsIdx >= photos.length - 1;
+    }
+
+    function openProdFullscreen(startIdx = 0) {
+      const photos = getActiveProdPhotos();
+      if (!photos.length) return;
+      const r = state.prodReport;
+      state.prodFsPhotos = photos;
+      state.prodFsIdx = startIdx;
+      state.prodFsMeta = `Plan produkcji · ${r?.addedBy || "—"} · ${fmtDate(r?.createdAt)}`;
+      drawProdFullscreen();
+      el("prodFullscreenViewer").classList.add("show");
+    }
+
+    function renderProdReport() {
+      const photos = getActiveProdPhotos();
+      const box = el("prodReportBox");
+      const fsBtn = el("openProdFullscreenBtn");
+      const clearBtn = el("clearProdReportBtn");
+      if (!photos.length) {
+        fsBtn.disabled = true;
+        clearBtn.disabled = true;
+        box.innerHTML = '<div class="meta">Brak aktywnych zdjęć planu produkcji (lub wygasły po 8 godzinach).</div>';
+        if (el("prodFullscreenViewer").classList.contains("show")) {
+          el("prodFullscreenViewer").classList.remove("show");
+        }
+        return;
+      }
+      const r = state.prodReport;
+      fsBtn.disabled = false;
+      clearBtn.disabled = false;
+      fsBtn.onclick = () => openProdFullscreen(0);
+      clearBtn.onclick = () => state.api?.clearProdReport?.();
+
+      const remMs = Math.max(0, REPORT_TTL_MS - (Date.now() - Number(r.createdAt || 0)));
+      const remHours = Math.floor(remMs / 3600000);
+      const remMins = Math.floor((remMs % 3600000) / 60000);
+      const kb = Math.round(JSON.stringify(r).length / 1024);
+      box.innerHTML = `
+        <div class="thumbs">
+          ${photos.map((src, i) => `
+            <div class="thumb-wrap">
+              <img src="${src}" data-pidx="${i}" alt="Plan produkcji ${i + 1}" />
+              <button class="thumb-del" type="button" data-pdel="${i}" title="Usuń zdjęcie">×</button>
+            </div>`).join("")}
+        </div>
+        <div class="row" style="justify-content:space-between;">
+          <div class="meta">Zdjęcia: ${photos.length} / ${MAX_PROD_PHOTOS} · Rozmiar: ~${kb} KB / 950 KB · ${esc(r.addedBy || "—")} · ${fmtDate(r.createdAt)}</div>
+          <span class="badge free">Wygasa za ${remHours}h ${remMins}m</span>
+        </div>`;
+      box.querySelectorAll("[data-pidx]").forEach((img) => {
+        img.onclick = () => openProdFullscreen(Number(img.dataset.pidx));
+      });
+      box.querySelectorAll("[data-pdel]").forEach((btn) => {
+        btn.onclick = async () => {
+          const idx = Number(btn.dataset.pdel);
+          const next = photos.filter((_, i) => i !== idx);
+          if (!next.length) await state.api?.clearProdReport?.();
+          else await state.api?.saveProdReport?.(next, r.createdAt || Date.now());
+        };
+      });
+    }
+
+    el("prodPrevBtn").onclick = () => { if (state.prodFsIdx > 0) { state.prodFsIdx--; drawProdFullscreen(); } };
+    el("prodNextBtn").onclick = () => { if (state.prodFsIdx < state.prodFsPhotos.length - 1) { state.prodFsIdx++; drawProdFullscreen(); } };
+    el("closeProdFullscreenBtn").onclick = () => el("prodFullscreenViewer").classList.remove("show");
+    el("prodFullscreenImg").onclick = () => el("prodFullscreenViewer").classList.remove("show");
 
     function renderProfileUI() {
       const hasNick = Boolean(state.profile.nick && state.profile.authOk);
       el("profileBadge").textContent = hasNick
         ? `${state.profile.nick} · ${roleLabel(state.profile.role)} · ${state.profile.machine}`
         : "Nie zalogowano";
-      el("callerMachineLabel").textContent = state.profile.machine || PRESSES[0];
+      el("callerMachineLabel").textContent = state.profile.machine || MACHINES[0];
 
       const setter = isSetter();
       const kazek = isKazek();
@@ -463,7 +575,7 @@
       el("soundToggleBtn").textContent = state.soundEnabled ? "Alarm: WŁ" : "Alarm: WYŁ";
       if (MACHINES.includes(state.profile.machine)) {
         state.machine = state.profile.machine;
-        syncMachineFormLabels();
+        el("selectedMachineTitle").textContent = "Maszyna: " + state.machine;
         renderMachines();
         renderTools();
       }
@@ -474,7 +586,7 @@
       el("roleSelect").value = state.profile.role || "operator";
       el("pinInput").value = "";
       populateMachineSelect(el("roleSelect").value);
-      el("machineSelect").value = PRESSES.includes(state.profile.machine) ? state.profile.machine : PRESSES[0];
+      el("machineSelect").value = state.profile.machine || MACHINES[0];
       el("ntfyTopicInput").value = state.profile.ntfyTopic || DEFAULT_NTFY_TOPIC || "";
       el("profileErr").textContent = "";
       el("profileModal").classList.add("show");
@@ -487,7 +599,7 @@
       const nick = el("nickInput").value.trim();
       const role = el("roleSelect").value === "setter" ? "setter" : "operator";
       const pin = el("pinInput").value.trim();
-      const machine = el("machineSelect").value || PRESSES[0];
+      const machine = el("machineSelect").value || MACHINES[0];
       const ntfyTopic = (el("ntfyTopicInput").value || DEFAULT_NTFY_TOPIC || "").trim();
       if (!nick) { el("profileErr").textContent = "Podaj ksywkę."; return; }
       if (pin !== ROLE_PINS[role]) {
@@ -601,10 +713,7 @@
 
       if (isSetter()) {
         const list = el("setterCallsList");
-        if (!activeCalls.length) {
-          list.innerHTML = '<div class="meta">Brak aktywnych wezwań.</div>';
-          return;
-        }
+        if (!activeCalls.length) { list.innerHTML = '<div class="meta">Brak aktywnych wezwań.</div>'; return; }
         list.innerHTML = "";
         activeCalls.forEach((c) => {
           const d = document.createElement("div");
@@ -615,12 +724,7 @@
           const actions = c.status === "open"
             ? `<button class="ok" type="button" data-accept>Podejmuję</button>`
             : `<button class="primary" type="button" data-finish>Zakończone</button>`;
-          d.innerHTML = `
-            <div>
-              <strong>${esc(c.machine)}</strong> · <span>${esc(c.type)}</span> ${badge}
-              <div class="meta">Wzywa: ${esc(c.callerNick)} · ${fmtDate(c.createdAt)}</div>
-            </div>
-            <div class="row">${actions}</div>`;
+          d.innerHTML = `<div><strong>${esc(c.machine)}</strong> · <span>${esc(c.type)}</span> ${badge}<div class="meta">Wzywa: ${esc(c.callerNick)} · ${fmtDate(c.createdAt)}</div></div><div class="row">${actions}</div>`;
           if (d.querySelector("[data-accept]")) d.querySelector("[data-accept]").onclick = () => state.api?.acceptCall(c);
           if (d.querySelector("[data-finish]")) d.querySelector("[data-finish]").onclick = () => state.api?.finishCall(c);
           list.appendChild(d);
@@ -654,35 +758,15 @@
       });
       const ranked = Array.from(rankMap.values()).sort((a, b) => b.total - a.total);
       const mBox = el("monthlyRankingBox");
-      if (!ranked.length) {
-        mBox.innerHTML = '<div class="meta">Brak zakończonych wezwań w wybranym miesiącu.</div>';
-      } else {
-        mBox.innerHTML = `
-          <table class="rank-table">
-            <thead><tr><th>#</th><th>Ustawiacz</th><th>Liczba wezwań</th><th>Maszyny</th></tr></thead>
-            <tbody>
-              ${ranked.map((r, i) => `
-                <tr>
-                  <td><strong>${i + 1}</strong></td>
-                  <td><strong>${esc(r.name)}</strong></td>
-                  <td>${r.total}</td>
-                  <td class="meta">${Object.entries(r.machines).map(([m, cnt]) => `${esc(m)}: ${cnt}`).join(", ")}</td>
-                </tr>`).join("")}
-            </tbody>
-          </table>`;
+      if (!ranked.length) mBox.innerHTML = '<div class="meta">Brak zakończonych wezwań w wybranym miesiącu.</div>';
+      else {
+        mBox.innerHTML = `<table class="rank-table"><thead><tr><th>#</th><th>Ustawiacz</th><th>Liczba wezwań</th><th>Maszyny</th></tr></thead><tbody>${ranked.map((r, i) => `<tr><td><strong>${i + 1}</strong></td><td><strong>${esc(r.name)}</strong></td><td>${r.total}</td><td class="meta">${Object.entries(r.machines).map(([m, cnt]) => `${esc(m)}: ${cnt}`).join(", ")}</td></tr>`).join("")}</tbody></table>`;
       }
 
       const dayItems = state.reports.filter((r) => (r.day || todayKey(r.doneAt)) === selDay).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
       const dBox = el("dailyReportBox");
-      if (!dayItems.length) {
-        dBox.innerHTML = '<div class="meta">Brak zakończonych wezwań w wybranym dniu.</div>';
-      } else {
-        dBox.innerHTML = dayItems.map((r) => `
-          <div class="log-item">
-            <strong>${esc(r.machine)}</strong> · ${esc(r.type)} — podjął: <strong>${esc(r.acceptedByNick || r.doneByNick || "—")}</strong>
-            <div class="meta">Wzywał: ${esc(r.callerNick || "—")} · ${fmtDate(r.createdAt)} → zakończono ${fmtDate(r.doneAt)}</div>
-          </div>`).join("");
-      }
+      if (!dayItems.length) dBox.innerHTML = '<div class="meta">Brak zakończonych wezwań w wybranym dniu.</div>';
+      else dBox.innerHTML = dayItems.map((r) => `<div class="log-item"><strong>${esc(r.machine)}</strong> · ${esc(r.type)} — podjął: <strong>${esc(r.acceptedByNick || r.doneByNick || "—")}</strong><div class="meta">Wzywał: ${esc(r.callerNick || "—")} · ${fmtDate(r.createdAt)} → zakończono ${fmtDate(r.doneAt)}</div></div>`).join("");
     }
 
     el("reportMonthInput").value = monthKey();
@@ -703,15 +787,8 @@
       MACHINES.forEach((m) => {
         const b = document.createElement("button");
         b.type = "button"; b.textContent = m;
-        b.className = m === state.machine ? "primary" : (m === PLAN_PROD ? "info" : "");
-        b.onclick = () => {
-          state.machine = m;
-          state.addFiles = [];
-          refreshLabels();
-          syncMachineFormLabels();
-          renderMachines();
-          renderTools();
-        };
+        b.className = m === state.machine ? "primary" : "";
+        b.onclick = () => { state.machine = m; el("selectedMachineTitle").textContent = "Maszyna: " + m; renderMachines(); renderTools(); };
         g.appendChild(b);
       });
     }
@@ -732,9 +809,8 @@
       el("editGalleryLabel").classList.toggle("has-files", eg > 0);
 
       if (state.editId) {
-        const max = photoLimitFor(state.editIsPlan ? PLAN_PROD : PRESSES[0]);
         const total = state.editPhotos.length + state.editFiles.length;
-        el("editLimitInfo").textContent = `Zdjęcia: ${total} / ${max} (możesz dodać: ${Math.max(0, max - total)})`;
+        el("editLimitInfo").textContent = `Zdjęcia: ${total} / ${MAX_PHOTOS} (możesz dodać: ${Math.max(0, MAX_PHOTOS - total)})`;
       }
     }
 
@@ -768,7 +844,7 @@
         d.querySelector("button").onclick = () => {
           state.machine = t.machine;
           if (!t.deletedAt) state.expandedIds.add(t.id);
-          syncMachineFormLabels();
+          el("selectedMachineTitle").textContent = "Maszyna: " + t.machine;
           switchTab("catalog"); renderMachines(); renderTools();
         };
         box.appendChild(d);
@@ -793,45 +869,32 @@
     }
 
     function renderTools() {
-      const plan = isPlanProd();
-      const now = Date.now();
-      const active = plan
-        ? state.prodReports
-            .filter((r) => (now - Number(r.createdAt || 0)) < REPORT_TTL_MS)
-            .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
-        : state.tools.filter((t) => !t.deletedAt && t.machine === state.machine);
-
-      const list = el("toolsList");
-      list.innerHTML = active.length
-        ? ""
-        : `<div class="meta">${plan ? "Brak aktywnych wpisów planu produkcji (ostatnie 8h)." : "Brak tłoczników na tej maszynie."}</div>`;
-
+      const active = state.tools.filter((t) => !t.deletedAt && t.machine === state.machine);
+      const list = el("toolsList"); list.innerHTML = active.length ? "" : '<div class="meta">Brak tłoczników na tej maszynie.</div>';
       active.forEach((t) => {
-        const photos = Array.isArray(t.photos) && t.photos.length ? t.photos : (t.photo ? [t.photo] : []);
+        const photos = Array.isArray(t.photos) ? t.photos : [];
         const notesCount = Array.isArray(t.notes) ? t.notes.length : 0;
-        const isExpanded = plan ? true : state.expandedIds.has(t.id);
+        const isExpanded = state.expandedIds.has(t.id);
 
         const d = document.createElement("div");
         d.className = "tool-item" + (isExpanded ? "" : " collapsed");
         d.innerHTML = `
           <div class="tool-header" data-toggle>
             <div class="tool-header-left">
-              <span class="tool-title">${esc(t.name || PLAN_PROD)}</span>
+              <span class="tool-title">${esc(t.name)}</span>
               <span class="tool-badge">${photos.length} zdj.</span>
-              ${!plan && notesCount ? `<span class="tool-badge">${notesCount} not.</span>` : ""}
+              ${notesCount ? `<span class="tool-badge">${notesCount} not.</span>` : ""}
             </div>
             <span class="tool-chevron">▾</span>
           </div>
           <div class="tool-body">
             <div class="row">
-              ${!plan ? `<button type="button" data-n>Notatki (${notesCount})</button>` : ""}
+              <button type="button" data-n>Notatki (${notesCount})</button>
               <button type="button" data-e>${photos.length ? "Edytuj / zdjęcia" : "+ Dodaj zdjęcie"}</button>
-              ${plan
-                ? `<button class="danger" type="button" data-dp>Usuń</button>`
-                : (isSetter() ? `<button class="danger" type="button" data-d>Do kosza</button>` : "")}
+              ${isSetter() ? `<button class="danger" type="button" data-d>Do kosza</button>` : ""}
             </div>
-            <div class="meta">Dodał: ${esc(t.addedBy || "—")}${plan ? ` · ${fmtDate(t.createdAt)}` : (t.updatedBy ? ` · Edytował: ${esc(t.updatedBy)}` : "")}</div>
-            <div class="thumbs">${photos.map((p, i) => `<img src="${p}" data-i="${i}" alt="zdjęcie" />`).join("")}</div>
+            <div class="meta">Dodał: ${esc(t.addedBy || "—")}${t.updatedBy ? ` · Edytował: ${esc(t.updatedBy)}` : ""}</div>
+            <div class="thumbs">${photos.map((p, i) => `<img src="${p}" data-i="${i}" alt="tłocznik" />`).join("")}</div>
           </div>`;
 
         d.querySelector("[data-toggle]").onclick = () => {
@@ -840,22 +903,19 @@
           d.classList.toggle("collapsed");
         };
         d.querySelectorAll("[data-i]").forEach((img) => img.onclick = () => openLightbox(photos, Number(img.dataset.i)));
-        if (d.querySelector("[data-n]")) {
-          d.querySelector("[data-n]").onclick = () => {
-            if (!state.profile.authOk) return openProfileModal();
-            state.notesToolId = t.id; state.editNoteId = null; el("noteTextInput").value = "";
-            el("notesTitle").textContent = "Notatki — " + t.name; el("notesMeta").textContent = "Maszyna: " + t.machine;
-            el("noteEditingHint").textContent = "Tryb: nowa notatka"; el("saveNoteBtn").textContent = "Dodaj notatkę";
-            el("cancelNoteEditBtn").classList.add("hidden"); el("notesMsg").textContent = "";
-            renderNotesList(); el("notesModal").classList.add("show");
-          };
-        }
+        d.querySelector("[data-n]").onclick = () => {
+          if (!state.profile.authOk) return openProfileModal();
+          state.notesToolId = t.id; state.editNoteId = null; el("noteTextInput").value = "";
+          el("notesTitle").textContent = "Notatki — " + t.name; el("notesMeta").textContent = "Maszyna: " + t.machine;
+          el("noteEditingHint").textContent = "Tryb: nowa notatka"; el("saveNoteBtn").textContent = "Dodaj notatkę";
+          el("cancelNoteEditBtn").classList.add("hidden"); el("notesMsg").textContent = "";
+          renderNotesList(); el("notesModal").classList.add("show");
+        };
         d.querySelector("[data-e]").onclick = () => {
           if (!state.profile.authOk) return openProfileModal();
-          state.editId = t.id; state.editIsPlan = plan; state.editPhotos = [...photos]; state.editFiles = [];
-          el("editModalTitle").textContent = plan ? "Edycja planu produkcji" : "Edycja tłocznika";
-          el("editMachineMeta").textContent = plan ? `Plan produkcji · Dodał: ${t.addedBy || "—"}` : `Maszyna: ${t.machine} · Dodał: ${t.addedBy || "—"}`;
-          el("editNameInput").value = t.name || PLAN_PROD; el("editMsg").textContent = "";
+          state.editId = t.id; state.editPhotos = [...photos]; state.editFiles = [];
+          el("editMachineMeta").textContent = `Maszyna: ${t.machine} · Dodał: ${t.addedBy || "—"}`;
+          el("editNameInput").value = t.name; el("editMsg").textContent = "";
           const drawThumbs = () => {
             const tb = el("editThumbs");
             tb.innerHTML = state.editPhotos.length ? state.editPhotos.map((src, i) => `<div class="thumb-wrap"><img src="${src}" data-z="${i}" /><button class="thumb-del" type="button" data-r="${i}">×</button></div>`).join("") : '<div class="meta">Brak zdjęć.</div>';
@@ -866,10 +926,10 @@
           drawThumbs(); el("editModal").classList.add("show");
         };
         if (d.querySelector("[data-d]")) d.querySelector("[data-d]").onclick = () => state.api?.moveTrash(t);
-        if (d.querySelector("[data-dp]")) d.querySelector("[data-dp]").onclick = () => state.api?.deleteProdReport(t);
         list.appendChild(d);
       });
 
+      const now = Date.now();
       const trashed = state.tools.filter((t) => t.deletedAt && (now - t.deletedAt) < TRASH_TTL_MS);
       const tl = el("trashList"); tl.innerHTML = trashed.length ? "" : '<div class="meta">Kosz jest pusty.</div>';
       trashed.forEach((t) => {
@@ -900,13 +960,14 @@
     }
 
     el("tabCatalog").onclick = () => switchTab("catalog");
+    el("tabReportProd").onclick = () => switchTab("reportProd");
     el("tabTrash").onclick = () => switchTab("trash");
     el("tabHistory").onclick = () => switchTab("history");
     el("tabReport").onclick = () => switchTab("report");
     el("searchDigitsInput").oninput = renderSearch;
     el("clearSearchBtn").onclick = () => { el("searchDigitsInput").value = ""; renderSearch(); };
     el("closeLightboxBtn").onclick = () => el("lightboxModal").classList.remove("show");
-    el("cancelEditBtn").onclick = () => { state.editId = null; state.editIsPlan = false; state.editFiles = []; refreshLabels(); el("editModal").classList.remove("show"); };
+    el("cancelEditBtn").onclick = () => { state.editId = null; state.editFiles = []; refreshLabels(); el("editModal").classList.remove("show"); };
     el("cancelNoteEditBtn").onclick = () => { state.editNoteId = null; el("noteTextInput").value = ""; el("noteEditingHint").textContent = "Tryb: nowa notatka"; el("saveNoteBtn").textContent = "Dodaj notatkę"; el("cancelNoteEditBtn").classList.add("hidden"); };
     el("closeNotesBtn").onclick = () => { state.notesToolId = null; el("notesModal").classList.remove("show"); };
 
@@ -914,35 +975,96 @@
       el(id).onchange = (e) => { Array.from(e.target.files || []).forEach((file) => state[key].push({ file, s })); e.target.value = ""; refreshLabels(); };
     });
 
-    async function compress(file) {
-      const bmp = await createImageBitmap(file);
-      const scale = Math.min(1, 720 / Math.max(bmp.width, bmp.height));
-      const c = document.createElement("canvas");
-      c.width = Math.max(1, Math.round(bmp.width * scale)); c.height = Math.max(1, Math.round(bmp.height * scale));
-      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
-      return c.toDataURL("image/jpeg", 0.65);
+    function loadImageElement(file) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+        img.onerror = (e) => { URL.revokeObjectURL(url); reject(e); };
+        img.src = url;
+      });
     }
+
+    async function compress(file, maxDim = 720, quality = 0.65) {
+      let w = 1, h = 1, drawSrc = null;
+      if (typeof createImageBitmap === "function") {
+        try {
+          const bmp = await createImageBitmap(file);
+          w = bmp.width; h = bmp.height; drawSrc = bmp;
+        } catch {}
+      }
+      if (!drawSrc) {
+        const img = await loadImageElement(file);
+        w = img.naturalWidth || img.width; h = img.naturalHeight || img.height; drawSrc = img;
+      }
+      const scale = Math.min(1, maxDim / Math.max(w, h));
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(w * scale));
+      c.height = Math.max(1, Math.round(h * scale));
+      c.getContext("2d").drawImage(drawSrc, 0, 0, c.width, c.height);
+      if (drawSrc && typeof drawSrc.close === "function") drawSrc.close();
+      return c.toDataURL("image/jpeg", quality);
+    }
+
+    async function handleProdReportFiles(files) {
+      const list = Array.from(files || []).filter(Boolean);
+      if (!list.length) return;
+      if (!state.profile.authOk) return openProfileModal();
+      if (!state.dbReady || !state.api?.saveProdReport) {
+        el("prodReportMsg").textContent = "Brak połączenia z bazą — spróbuj za chwilę.";
+        return;
+      }
+      const existing = getActiveProdPhotos();
+      const freeSlots = Math.max(0, MAX_PROD_PHOTOS - existing.length);
+      if (!freeSlots) {
+        el("prodReportMsg").textContent = `Osiągnięto limit ${MAX_PROD_PHOTOS} zdjęć.`;
+        return;
+      }
+      el("prodReportMsg").textContent = "Kompresowanie (560px / 0.45) i zapisywanie...";
+      const added = [];
+      for (const f of list.slice(0, freeSlots)) {
+        try {
+          added.push(await compress(f, 560, 0.45));
+        } catch (err) {
+          el("prodReportMsg").textContent = "Nie udało się odczytać zdjęcia: " + (err?.message || err);
+        }
+      }
+      if (!added.length) return;
+      const merged = [...existing, ...added].slice(0, MAX_PROD_PHOTOS);
+      const createdAt = existing.length ? (state.prodReport?.createdAt || Date.now()) : Date.now();
+      const payloadSize = JSON.stringify({ photos: merged, addedBy: state.profile.nick, createdAt }).length;
+      if (payloadSize > MAX_DOC_BYTES) {
+        el("prodReportMsg").textContent = `Przekroczono limit 1 MB (${Math.round(payloadSize / 1024)} KB / 950 KB). Usuń jedno zdjęcie lub użyj mniejszych.`;
+        return;
+      }
+      try {
+        await state.api.saveProdReport(merged, createdAt);
+        el("prodReportMsg").textContent = `Zapisano: ${merged.length}/${MAX_PROD_PHOTOS} (~${Math.round(payloadSize / 1024)} KB).`;
+      } catch (err) {
+        el("prodReportMsg").textContent = `Błąd Firestore (${err?.code || "brak kodu"}): ${err?.message || err}`;
+      }
+    }
+
+    el("prodCameraInput").onchange = async (e) => { const f = e.target.files; e.target.value = ""; await handleProdReportFiles(f); };
+    el("prodGalleryInput").onchange = async (e) => { const f = e.target.files; e.target.value = ""; await handleProdReportFiles(f); };
 
     setInterval(() => {
       if (!state.dbReady) return;
       renderCallsBoard();
       renderTools();
-      if (isKazek() && !el("viewReport").classList.contains("hidden")) {
-        state.api?.loadReports();
-      }
+      renderProdReport();
+      if (isKazek() && !el("viewReport").classList.contains("hidden")) state.api?.loadReports();
     }, 3 * 60 * 1000);
 
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible" && state.dbReady) {
         renderCallsBoard();
-        renderTools();
-        if (isKazek() && !el("viewReport").classList.contains("hidden")) {
-          state.api?.loadReports();
-        }
+        renderProdReport();
+        if (isKazek() && !el("viewReport").classList.contains("hidden")) state.api?.loadReports();
       }
     });
 
-    syncMachineFormLabels(); renderMachines(); refreshLabels(); renderProfileUI(); renderCallsBoard();
+    renderMachines(); refreshLabels(); renderProfileUI(); renderCallsBoard(); renderProdReport();
     if (!state.profile.authOk) openProfileModal();
   </script>
 
@@ -962,6 +1084,8 @@
     });
     const auth = getAuth(app);
     const db = getFirestore(app);
+    const prodDocRef = doc(db, "production_reports", "current");
+
     const addLog = (text) => setDoc(doc(db, "activity_log", `${Date.now()}_${Math.random().toString(36).slice(2,7)}`), {
       actor: state.profile.nick ? `${state.profile.nick} (${roleLabel(state.profile.role)})` : "Anonim",
       text,
@@ -975,16 +1099,19 @@
       moveTrash: async (t) => { if (!isSetter()) return; await updateDoc(doc(db,"tools",t.id),{deletedAt:Date.now(),deletedBy:state.profile.nick}); await addLog(`przeniósł "${t.name}" (${t.machine}) do kosza`); },
       restore: async (t) => { if (!isSetter()) return; await updateDoc(doc(db,"tools",t.id),{deletedAt:null,deletedBy:null}); await addLog(`przywrócił "${t.name}" (${t.machine}) z kosza`); },
       purge: async (t) => { if (!isSetter()) return; await deleteDoc(doc(db,"tools",t.id)); await addLog(`trwale usunął "${t.name}" (${t.machine})`); },
-      deleteProdReport: async (t) => {
-        if (!t?.id) return;
-        try {
-          await deleteDoc(doc(db, "production_reports", t.id));
-          state.prodReports = state.prodReports.filter((r) => r.id !== t.id);
-          renderTools();
-          await addLog(`usunął wpis planu produkcji "${t.name || PLAN_PROD}"`);
-        } catch (err) {
-          el("formMsg").textContent = "Błąd usuwania planu: " + (err.code || err.message);
-        }
+      saveProdReport: async (photos, createdAt) => {
+        await setDoc(prodDocRef, {
+          photos: photos.slice(0, MAX_PROD_PHOTOS),
+          addedBy: state.profile.nick || "Anonim",
+          createdAt: createdAt || Date.now(),
+          updatedAt: Date.now(),
+          expiresAt: (createdAt || Date.now()) + REPORT_TTL_MS
+        });
+        await addLog(`zaktualizował plan produkcji (${photos.length} zdj.)`);
+      },
+      clearProdReport: async () => {
+        await deleteDoc(prodDocRef).catch(() => {});
+        await addLog("wyczyścił plan produkcji");
       },
       setPresence: async (online) => {
         if (!isSetter()) return;
@@ -1000,7 +1127,7 @@
       },
       sendCall: async (type) => {
         if (!state.profile.authOk) return openProfileModal();
-        const machine = PRESSES.includes(state.profile.machine) ? state.profile.machine : PRESSES[0];
+        const machine = MACHINES.includes(state.profile.machine) ? state.profile.machine : state.machine;
         const recentDup = state.calls.find((c) => c.status !== "done" && c.machine === machine && c.type === type && (Date.now() - (c.createdAt || 0)) < 25000);
         if (recentDup) { el("callMsg").textContent = "To wezwanie zostało już wysłane przed chwilą."; return; }
         const id = `${Date.now()}_${Math.random().toString(36).slice(2,7)}`;
@@ -1022,16 +1149,10 @@
         if (!isSetter()) return;
         const now = Date.now();
         await setDoc(doc(db, "daily_stats", call.id), {
-          machine: call.machine,
-          type: call.type,
-          callerNick: call.callerNick || "—",
-          acceptedByNick: call.acceptedByNick || state.profile.nick,
-          doneByNick: state.profile.nick,
-          createdAt: call.createdAt || now,
-          acceptedAt: call.acceptedAt || now,
-          doneAt: now,
-          day: todayKey(now),
-          month: monthKey(now)
+          machine: call.machine, type: call.type, callerNick: call.callerNick || "—",
+          acceptedByNick: call.acceptedByNick || state.profile.nick, doneByNick: state.profile.nick,
+          createdAt: call.createdAt || now, acceptedAt: call.acceptedAt || now, doneAt: now,
+          day: todayKey(now), month: monthKey(now)
         });
         await updateDoc(doc(db, "calls", call.id), { status: "done", doneAt: now, doneByNick: state.profile.nick });
         await addLog(`zakończył wezwanie "${call.type}" na ${call.machine}`);
@@ -1045,10 +1166,7 @@
           const data = d.data();
           const ms = data.createdAt?.toMillis ? data.createdAt.toMillis() : data.createdAt;
           const itemDay = data.day || (ms ? todayKey(ms) : today);
-          if (itemDay !== today) {
-            await deleteDoc(doc(db, "activity_log", d.id));
-            removed++;
-          }
+          if (itemDay !== today) { await deleteDoc(doc(db, "activity_log", d.id)); removed++; }
         }
         if (removed) setStatus(`Wyczyszczono ${removed} starych wpisów historii`, "ok");
       },
@@ -1063,52 +1181,28 @@
     el("addToolForm").onsubmit = async (e) => {
       e.preventDefault(); if (!state.profile.authOk) return openProfileModal();
       const name = el("toolNameInput").value.trim(); if (!name) return;
-      const plan = isPlanProd();
-      const max = photoLimitFor(state.machine);
-      if (!plan && state.tools.some((t) => !t.deletedAt && t.machine === state.machine && norm(t.name) === norm(name))) {
-        el("formMsg").textContent = "Taki tłocznik już istnieje na tej maszynie."; return;
-      }
+      if (state.tools.some((t) => !t.deletedAt && t.machine === state.machine && norm(t.name) === norm(name))) { el("formMsg").textContent = "Taki tłocznik już istnieje na tej maszynie."; return; }
       el("formMsg").textContent = "Zapisywanie...";
-      try {
-        const photos = [];
-        for (const x of state.addFiles.slice(0, max)) photos.push(await compress(x.file));
-        const id = `${Date.now()}_${Math.random().toString(36).slice(2,7)}`;
-        if (plan) {
-          const rec = { machine: PLAN_PROD, name, addedBy: state.profile.nick, photos, photo: photos[0] || "", createdAt: Date.now(), expiresAt: Date.now() + REPORT_TTL_MS };
-          await setDoc(doc(db, "production_reports", id), rec);
-          state.prodReports.unshift({ id, ...rec });
-          renderTools();
-          await addLog(`dodał plan produkcji "${name}"`);
-        } else {
-          await setDoc(doc(db,"tools",id), { machine:state.machine, name, nameNorm:norm(name), addedBy:state.profile.nick, photos, notes:[], deletedAt:null, deletedBy:null, updatedAt:Date.now() });
-          await addLog(`dodał tłocznik "${name}" na ${state.machine}`);
-        }
-        el("toolNameInput").value = ""; state.addFiles = []; refreshLabels(); el("formMsg").textContent = "Zapisano w bazie.";
-      } catch (err) {
-        el("formMsg").textContent = "Błąd zapisu: " + (err.code || err.message);
-      }
+      const photos = [];
+      for (const x of state.addFiles.slice(0, MAX_PHOTOS)) photos.push(await compress(x.file));
+      const id = `${Date.now()}_${Math.random().toString(36).slice(2,7)}`;
+      await setDoc(doc(db,"tools",id), { machine:state.machine, name, nameNorm:norm(name), addedBy:state.profile.nick, photos, notes:[], deletedAt:null, deletedBy:null, updatedAt:Date.now() });
+      await addLog(`dodał tłocznik "${name}" na ${state.machine}`);
+      el("toolNameInput").value = ""; state.addFiles = []; refreshLabels(); el("formMsg").textContent = "Zapisano w bazie.";
     };
 
     el("saveEditBtn").onclick = async () => {
       if (!state.profile.authOk) return openProfileModal();
-      const plan = state.editIsPlan;
-      const cur = plan ? state.prodReports.find((x) => x.id === state.editId) : state.tools.find((x) => x.id === state.editId);
-      if (!cur) return;
+      const cur = state.tools.find((x) => x.id === state.editId); if (!cur) return;
       const name = el("editNameInput").value.trim(); if (!name) return;
-      const max = photoLimitFor(plan ? PLAN_PROD : PRESSES[0]);
       el("saveEditBtn").disabled = true; el("editMsg").textContent = "Zapisywanie...";
       try {
         const added = [];
-        for (const x of state.editFiles.slice(0, Math.max(0, max - state.editPhotos.length))) added.push(await compress(x.file));
-        const photos = [...state.editPhotos, ...added].slice(0, max);
-        if (plan) {
-          await updateDoc(doc(db, "production_reports", cur.id), { name, photos, photo: photos[0] || "", updatedAt: Date.now(), updatedBy: state.profile.nick });
-          await addLog(`edytował plan produkcji "${name}"${added.length ? ` (+${added.length} zdj.)` : ""}`);
-        } else {
-          await updateDoc(doc(db,"tools",cur.id), { name, nameNorm:norm(name), photos, updatedAt:Date.now(), updatedBy:state.profile.nick });
-          if (norm(cur.name) !== norm(name) || added.length) await addLog(`edytował "${name}" (${cur.machine})${added.length ? ` (+${added.length} zdj.)` : ""}`);
-        }
-        state.editId = null; state.editIsPlan = false; state.editFiles = []; refreshLabels(); el("editModal").classList.remove("show");
+        for (const x of state.editFiles.slice(0, Math.max(0, MAX_PHOTOS - state.editPhotos.length))) added.push(await compress(x.file));
+        const photos = [...state.editPhotos, ...added].slice(0, MAX_PHOTOS);
+        await updateDoc(doc(db,"tools",cur.id), { name, nameNorm:norm(name), photos, updatedAt:Date.now(), updatedBy:state.profile.nick });
+        if (norm(cur.name) !== norm(name) || added.length) await addLog(`edytował "${name}" (${cur.machine})${added.length ? ` (+${added.length} zdj.)` : ""}`);
+        state.editId = null; state.editFiles = []; refreshLabels(); el("editModal").classList.remove("show");
       } catch (err) { el("editMsg").textContent = "Błąd: " + (err.code || err.message); } finally { el("saveEditBtn").disabled = false; }
     };
 
@@ -1141,7 +1235,7 @@
       const f = e.target.files?.[0]; if (!f) return;
       const data = JSON.parse(await f.text());
       for (const t of (data.tools || [])) {
-        if (!t?.id || !t?.name || !PRESSES.includes(t.machine)) continue;
+        if (!t?.id || !t?.name || !MACHINES.includes(t.machine)) continue;
         await setDoc(doc(db,"tools",String(t.id)), { machine:t.machine, name:String(t.name), nameNorm:norm(String(t.name)), addedBy:t.addedBy||state.profile.nick||"Import", photos:(t.photos||[]).slice(0,MAX_PHOTOS), notes:t.notes||[], deletedAt:t.deletedAt||null, deletedBy:t.deletedBy||null, updatedAt:Date.now() }, { merge:true });
       }
       await addLog(`zaimportował JSON (${(data.tools||[]).length})`); e.target.value = "";
@@ -1156,10 +1250,12 @@
       onSnapshot(collection(db,"tools"), (s) => { state.tools = s.docs.map((d) => ({ id:d.id, ...d.data() })); renderTools(); }, (e) => setStatus("Błąd bazy: " + e.code, "err"));
       onSnapshot(query(collection(db,"activity_log"), orderBy("createdAt","desc"), limit(80)), (s) => { state.logs = s.docs.map((d) => ({ id:d.id, ...d.data() })); renderHistory(); }, () => {});
       onSnapshot(collection(db,"presence"), (s) => { state.presence = s.docs.map((d) => ({ id:d.id, ...d.data() })); renderCallsBoard(); }, () => {});
-      onSnapshot(query(collection(db,"production_reports"), orderBy("createdAt","desc"), limit(20)), (s) => {
-        state.prodReports = s.docs.map((d) => ({ id:d.id, ...d.data() }));
-        if (isPlanProd()) renderTools();
-      }, (e) => { el("formMsg").textContent = "Błąd odczytu planu: " + (e.code || e.message); });
+      onSnapshot(prodDocRef, (snap) => {
+        state.prodReport = snap.exists() ? { id: snap.id, ...snap.data() } : null;
+        renderProdReport();
+      }, (e) => {
+        el("prodReportMsg").textContent = "Błąd odczytu planu: " + (e.code || e.message);
+      });
 
       const activeCallsQ = query(collection(db, "calls"), where("status", "!=", "done"));
       onSnapshot(activeCallsQ, (s) => {
@@ -1172,9 +1268,7 @@
         }
         const newOpen = state.calls.filter((c) => c.status === "open" && !state.seenCallIds.has(c.id));
         state.calls.forEach((c) => state.seenCallIds.add(c.id));
-        if (isSetter() && newOpen.length) {
-          triggerAlarmForCall(newOpen[newOpen.length - 1]);
-        }
+        if (isSetter() && newOpen.length) triggerAlarmForCall(newOpen[newOpen.length - 1]);
       }, (e) => setStatus("Błąd wezwań: " + e.code, "err"));
 
       if (isKazek()) {
