@@ -114,7 +114,7 @@
   <main>
     <div class="tabs">
       <button id="tabCatalog" class="active" type="button">Katalog</button>
-      <button id="tabReportProd" type="button">Raport produkcyjny</button>
+      <button id="tabReportProd" type="button">Plan produkcji</button>
       <button id="tabTrash" type="button">Kosz (30d)</button>
       <button id="tabHistory" type="button">Historia (dziś)</button>
       <button id="tabReport" type="button" class="hidden">Raport / Ranking</button>
@@ -204,10 +204,10 @@
 
     <section id="viewReportProd" class="card hidden">
       <div class="tool-top" style="margin-bottom:8px;">
-        <h3 class="section-title" style="margin:0;">Raport produkcyjny <span class="badge open">max 5 zdj. · auto-usuwanie po 8h</span></h3>
+        <h3 class="section-title" style="margin:0;">Plan produkcji <span class="badge open">max 5 zdj. · auto-usuwanie po 8h</span></h3>
         <div class="row">
           <button id="openProdFullscreenBtn" class="info" type="button" disabled>Pełny ekran</button>
-          <button id="clearProdReportBtn" class="danger" type="button">Wyczyść raport</button>
+          <button id="clearProdReportBtn" class="danger" type="button">Wyczyść plan</button>
         </div>
       </div>
       <div class="meta" style="margin-bottom:10px;">
@@ -221,7 +221,7 @@
       </div>
       <div id="prodReportMsg" class="meta" style="margin-bottom:10px;"></div>
       <div id="prodReportBox" class="report-preview-box">
-        <div class="meta">Brak aktywnych zdjęć raportu produkcyjnego.</div>
+        <div class="meta">Brak aktywnych zdjęć planu produkcji.</div>
       </div>
     </section>
 
@@ -262,10 +262,10 @@
 
   <div id="prodFullscreenViewer" class="fullscreen-viewer" role="dialog" aria-modal="true">
     <div class="fullscreen-bar">
-      <span id="prodFullscreenMeta" class="meta">Raport produkcyjny</span>
+      <span id="prodFullscreenMeta" class="meta">Plan produkcji</span>
       <button id="closeProdFullscreenBtn" type="button">Zamknij</button>
     </div>
-    <img id="prodFullscreenImg" class="fullscreen-img" src="" alt="Raport produkcyjny pełny ekran" />
+    <img id="prodFullscreenImg" class="fullscreen-img" src="" alt="Plan produkcji pełny ekran" />
     <div class="fullscreen-nav">
       <button id="prodPrevBtn" type="button">← Poprzednie</button>
       <button id="prodNextBtn" type="button">Następne →</button>
@@ -471,7 +471,7 @@
     function getActiveProdReport() {
       const now = Date.now();
       const valid = state.prodReports
-        .filter((r) => (Array.isArray(r.photos) && r.photos.length > 0 || r.photo) && (now - Number(r.createdAt || 0)) < REPORT_TTL_MS)
+        .filter((r) => ((Array.isArray(r.photos) && r.photos.length > 0) || r.photo) && (now - Number(r.createdAt || 0)) < REPORT_TTL_MS)
         .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
       return valid[0] || null;
     }
@@ -497,7 +497,7 @@
       if (!photos.length) return;
       state.prodFsPhotos = photos;
       state.prodFsIdx = startIdx;
-      state.prodFsMeta = `${report.sourceLabel || "Raport"} · ${report.addedBy || "—"} · ${fmtDate(report.createdAt)}`;
+      state.prodFsMeta = `${report.sourceLabel || "Plan produkcji"} · ${report.addedBy || "—"} · ${fmtDate(report.createdAt)}`;
       drawProdFullscreen();
       el("prodFullscreenViewer").classList.add("show");
     }
@@ -510,7 +510,7 @@
       if (!active) {
         fsBtn.disabled = true;
         clearBtn.disabled = true;
-        box.innerHTML = '<div class="meta">Brak aktywnych zdjęć raportu produkcyjnego (lub wygasły po 8 godzinach).</div>';
+        box.innerHTML = '<div class="meta">Brak aktywnych zdjęć planu produkcji (lub wygasły po 8 godzinach).</div>';
         if (el("prodFullscreenViewer").classList.contains("show")) {
           el("prodFullscreenViewer").classList.remove("show");
         }
@@ -527,7 +527,11 @@
       const remMins = Math.floor((remMs % 3600000) / 60000);
       box.innerHTML = `
         <div class="thumbs">
-          ${photos.map((src, i) => `<img src="${src}" data-pidx="${i}" alt="Raport produkcyjny ${i + 1}" title="Kliknij, aby powiększyć na pełny ekran" />`).join("")}
+          ${photos.map((src, i) => `
+            <div class="thumb-wrap">
+              <img src="${src}" data-pidx="${i}" alt="Plan produkcji ${i + 1}" title="Kliknij, aby powiększyć na pełny ekran" />
+              <button class="thumb-del" type="button" data-pdel="${i}" title="Usuń zdjęcie">×</button>
+            </div>`).join("")}
         </div>
         <div class="row" style="justify-content:space-between;">
           <div class="meta">Zdjęcia: ${photos.length} / ${MAX_PROD_REPORT_PHOTOS} · Dodano: ${fmtDate(active.createdAt)} · ${esc(active.addedBy || "—")}</div>
@@ -535,6 +539,23 @@
         </div>`;
       box.querySelectorAll("[data-pidx]").forEach((img) => {
         img.onclick = () => openProdFullscreen(active, Number(img.dataset.pidx));
+      });
+      box.querySelectorAll("[data-pdel]").forEach((btn) => {
+        btn.onclick = async () => {
+          const idx = Number(btn.dataset.pdel);
+          const next = photos.filter((_, i) => i !== idx);
+          if (!next.length) {
+            await state.api?.clearProdReport?.(active);
+          } else {
+            await state.api?.saveProdReport({
+              id: active.id,
+              photos: next,
+              sourceLabel: active.sourceLabel || "Plan produkcji",
+              createdAt: active.createdAt
+            });
+          }
+          renderProdReport();
+        };
       });
     }
 
@@ -998,51 +1019,85 @@
       el(id).onchange = (e) => { Array.from(e.target.files || []).forEach((file) => state[key].push({ file, s })); e.target.value = ""; refreshLabels(); };
     });
 
-    async function compress(file) {
-      const bmp = await createImageBitmap(file);
-      const scale = Math.min(1, 720 / Math.max(bmp.width, bmp.height));
+    function loadImageElement(file) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+        img.onerror = (e) => { URL.revokeObjectURL(url); reject(e); };
+        img.src = url;
+      });
+    }
+
+    async function compress(file, maxDim = 720, quality = 0.65) {
+      let w = 1, h = 1, drawSrc = null;
+      if (typeof createImageBitmap === "function") {
+        try {
+          const bmp = await createImageBitmap(file);
+          w = bmp.width; h = bmp.height; drawSrc = bmp;
+        } catch {}
+      }
+      if (!drawSrc) {
+        const img = await loadImageElement(file);
+        w = img.naturalWidth || img.width; h = img.naturalHeight || img.height; drawSrc = img;
+      }
+      const scale = Math.min(1, maxDim / Math.max(w, h));
       const c = document.createElement("canvas");
-      c.width = Math.max(1, Math.round(bmp.width * scale)); c.height = Math.max(1, Math.round(bmp.height * scale));
-      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
-      return c.toDataURL("image/jpeg", 0.65);
+      c.width = Math.max(1, Math.round(w * scale));
+      c.height = Math.max(1, Math.round(h * scale));
+      c.getContext("2d").drawImage(drawSrc, 0, 0, c.width, c.height);
+      if (drawSrc && typeof drawSrc.close === "function") drawSrc.close();
+      return c.toDataURL("image/jpeg", quality);
     }
 
     async function handleProdReportFiles(files, sourceLabel) {
       const list = Array.from(files || []).filter(Boolean);
       if (!list.length) return;
       if (!state.profile.authOk) return openProfileModal();
+      if (!state.dbReady || !state.api?.saveProdReport) {
+        el("prodReportMsg").textContent = "Brak połączenia z bazą — spróbuj za chwilę.";
+        return;
+      }
 
       const active = getActiveProdReport();
       const existingPhotos = active ? getProdReportPhotos(active) : [];
       const freeSlots = Math.max(0, MAX_PROD_REPORT_PHOTOS - existingPhotos.length);
       if (!freeSlots) {
-        el("prodReportMsg").textContent = `Osiągnięto limit ${MAX_PROD_REPORT_PHOTOS} zdjęć w raporcie produkcyjnym.`;
+        el("prodReportMsg").textContent = `Osiągnięto limit ${MAX_PROD_REPORT_PHOTOS} zdjęć w planie produkcji.`;
         return;
       }
 
-      el("prodReportMsg").textContent = "Przetwarzanie i zapisywanie zdjęć raportu...";
+      el("prodReportMsg").textContent = "Kompresowanie i zapisywanie zdjęć...";
       try {
         const compressed = [];
         for (const f of list.slice(0, freeSlots)) {
-          compressed.push(await compress(f));
+          try {
+            compressed.push(await compress(f, 640, 0.55));
+          } catch {}
+        }
+        if (!compressed.length) {
+          el("prodReportMsg").textContent = "Nie udało się odczytać żadnego z wybranych zdjęć.";
+          return;
         }
         const mergedPhotos = [...existingPhotos, ...compressed].slice(0, MAX_PROD_REPORT_PHOTOS);
         const now = Date.now();
-        const saved = await state.api?.saveProdReport({
+        const saved = await state.api.saveProdReport({
           id: active?.id,
           photos: mergedPhotos,
           sourceLabel,
           createdAt: active?.createdAt || now
         });
-        const previewReport = saved || { id: "local", photos: mergedPhotos, sourceLabel, addedBy: state.profile.nick, createdAt: active?.createdAt || now };
+        const localIdx = state.prodReports.findIndex((r) => r.id === saved.id);
+        if (localIdx >= 0) state.prodReports[localIdx] = saved;
+        else state.prodReports.unshift(saved);
         renderProdReport();
-        openProdFullscreen(previewReport, existingPhotos.length);
+        openProdFullscreen(saved, existingPhotos.length);
         const skipped = list.length - compressed.length;
         el("prodReportMsg").textContent = skipped > 0
           ? `Zapisano ${compressed.length} z ${list.length} (limit ${MAX_PROD_REPORT_PHOTOS} zdj.) — auto-usunięcie po 8h.`
           : `Zapisano ${mergedPhotos.length}/${MAX_PROD_REPORT_PHOTOS} (${sourceLabel}) — auto-usunięcie po 8h.`;
       } catch (err) {
-        el("prodReportMsg").textContent = "Błąd zapisu raportu: " + (err.code || err.message);
+        el("prodReportMsg").textContent = "Błąd zapisu planu produkcji: " + (err.code || err.message || err);
       }
     }
 
@@ -1104,7 +1159,7 @@
       text,
       day: todayKey(),
       createdAt: serverTimestamp()
-    });
+    }).catch(() => {});
 
     let initialCallsLoaded = false;
 
@@ -1123,13 +1178,15 @@
           expiresAt: createdAt + REPORT_TTL_MS
         };
         await setDoc(doc(db, "production_reports", docId), record);
-        await addLog(`${id ? "dodał kolejne zdjęcie do raportu" : "dodał raport"} produkcyjnego (${sourceLabel})`);
+        await addLog(`${id ? "zaktualizował plan produkcji" : "dodał plan produkcji"} (${sourceLabel})`);
         return { id: docId, ...record };
       },
       clearProdReport: async (report) => {
         if (!report?.id || report.id === "local") return;
         await deleteDoc(doc(db, "production_reports", report.id)).catch(() => {});
-        await addLog("usunął raport produkcyjny");
+        state.prodReports = state.prodReports.filter((r) => r.id !== report.id);
+        renderProdReport();
+        await addLog("usunął plan produkcji");
       },
       cleanupExpiredProdReports: async () => {
         if (!isSetter()) return;
@@ -1289,7 +1346,7 @@
         state.prodReports = s.docs.map((d) => ({ id:d.id, ...d.data() }));
         renderProdReport();
         state.api?.cleanupExpiredProdReports?.();
-      }, () => {});
+      }, (e) => { el("prodReportMsg").textContent = "Błąd odczytu planu produkcji: " + (e.code || e.message); });
 
       const activeCallsQ = query(collection(db, "calls"), where("status", "!=", "done"));
       onSnapshot(activeCallsQ, (s) => {
