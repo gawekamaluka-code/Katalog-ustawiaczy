@@ -22,6 +22,7 @@
     button, input, select, textarea { border-radius: 10px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); padding: 9px 12px; font-size: .92rem; font-family: inherit; }
     textarea { resize: vertical; min-height: 76px; width: 100%; }
     button { cursor: pointer; font-weight: 600; white-space: nowrap; }
+    button:disabled, input:disabled { opacity: .45; cursor: not-allowed; }
     button.primary { background: var(--accent); color: #111; border-color: var(--accent-2); }
     button.ok { background: #143622; border-color: #166534; color: #bbf7d0; }
     button.info { background: #102a43; border-color: #0369a1; color: #bae6fd; }
@@ -45,6 +46,7 @@
     .call-item { background: var(--panel-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
     .call-item.open { border-color: var(--accent); }
     .call-item.taken { border-color: var(--info); }
+    .presence-box-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; padding: 10px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; }
     .presence-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-top: 8px; }
     .presence-box { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; font-size: .88rem; }
     .presence-box.busy { border-color: var(--info); }
@@ -75,6 +77,8 @@
     .tool-item.collapsed .tool-body { display: none; }
     .tool-top { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; }
     .meta { font-size: .82rem; color: var(--muted); }
+    .check-row { display: inline-flex; align-items: center; gap: 6px; font-size: .84rem; color: var(--text); cursor: pointer; }
+    .check-row.disabled { opacity: .45; cursor: not-allowed; }
     .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 10px; }
     .thumb-wrap { position: relative; }
     .thumbs img { width: 100%; height: 150px; object-fit: cover; border-radius: 10px; border: 1px solid var(--border); cursor: zoom-in; display: block; }
@@ -133,6 +137,22 @@
         </div>
 
         <div id="operatorCallPanel">
+          <div class="presence-box-bar">
+            <div>
+              <div style="font-weight:700;">Twoja obecność w pracy (Operator)</div>
+              <div id="myOperatorPresenceStatus" class="meta">Status: Niepotwierdzona</div>
+              <div id="scheduleHint" class="meta">Grafik Pn–Pt (3-2-1, -10 min): sprawdzanie...</div>
+            </div>
+            <div class="row">
+              <label id="weekendModeLabel" class="check-row" title="Dostępne w weekendy i święta (oraz dla Kazka)">
+                <input id="weekendModeCheckbox" type="checkbox" />
+                Tryb weekendowy / świąteczny
+              </label>
+              <button id="opStartShiftBtn" class="ok" type="button">Jestem w pracy</button>
+              <button id="opEndShiftBtn" class="danger" type="button">Koniec pracy</button>
+            </div>
+          </div>
+
           <div class="meta" style="margin-bottom:8px;">
             Wysyłasz wezwanie dla swojej przypisanej maszyny: <strong id="callerMachineLabel">—</strong>
           </div>
@@ -146,7 +166,7 @@
         </div>
 
         <div id="setterCallsPanel" class="hidden">
-          <div class="row" style="justify-content:space-between;margin-bottom:10px;padding:10px;background:var(--panel-2);border:1px solid var(--border);border-radius:10px;">
+          <div class="presence-box-bar">
             <div>
               <div style="font-weight:700;">Twoja dostępność dzisiaj</div>
               <div id="myPresenceStatus" class="meta">Status: Nieobecny</div>
@@ -373,6 +393,7 @@
     const REPORT_TTL_MS = 8 * 60 * 60 * 1000;
     const PROFILE_KEY = "katalog_ustawiaczy_profile_v2";
     const SOUND_KEY = "katalog_ustawiaczy_sound_v1";
+    const WEEKEND_KEY = "katalog_ustawiaczy_weekend_v1";
     const el = (id) => document.getElementById(id);
     const norm = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
     const digitsOnly = (s) => String(s || "").replace(/\D+/g, "");
@@ -384,6 +405,66 @@
     };
     const monthKey = (ts = Date.now()) => todayKey(ts).slice(0, 7);
 
+    function easterSunday(year) {
+      const a = year % 19;
+      const b = Math.floor(year / 100);
+      const c = year % 100;
+      const d = Math.floor(b / 4);
+      const e = b % 4;
+      const f = Math.floor((b + 8) / 25);
+      const g = Math.floor((b - f + 1) / 3);
+      const h = (19 * a + b - d - g + 15) % 30;
+      const i = Math.floor(c / 4);
+      const k = c % 4;
+      const l = (32 + 2 * e + 2 * i - h - k) % 7;
+      const m = Math.floor((a + 11 * h + 22 * l) / 451);
+      const month = Math.floor((h + l - 7 * m + 114) / 31) - 1;
+      const day = ((h + l - 7 * m + 114) % 31) + 1;
+      return new Date(year, month, day);
+    }
+
+    function isPolishHoliday(nowMs = Date.now()) {
+      const d = new Date(nowMs);
+      const y = d.getFullYear();
+      const key = `${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const fixed = new Set([
+        "01-01", "01-06", "05-01", "05-03", "08-15",
+        "11-01", "11-11", "12-24", "12-25", "12-26"
+      ]);
+      if (fixed.has(key)) return true;
+      const easter = easterSunday(y);
+      for (const off of [0, 1, 49, 60]) {
+        const hd = new Date(easter.getFullYear(), easter.getMonth(), easter.getDate() + off);
+        if (hd.getMonth() === d.getMonth() && hd.getDate() === d.getDate()) return true;
+      }
+      return false;
+    }
+
+    function isWeekendDay(nowMs = Date.now()) {
+      const day = new Date(nowMs).getDay();
+      return day === 0 || day === 6;
+    }
+
+    function isWeekendOrHoliday(nowMs = Date.now()) {
+      return isWeekendDay(nowMs) || isPolishHoliday(nowMs);
+    }
+
+    const ANCHOR_MONDAY_UTC = Date.UTC(2026, 11, 28); // 28.12.2026 -> III zmiana
+    const SHIFT_DEFS = [
+      { id: 3, label: "III zmiana (21:00–05:00)", startH: 21, endH: 5, overnight: true },
+      { id: 2, label: "II zmiana (13:00–21:00)",  startH: 13, endH: 21, overnight: false },
+      { id: 1, label: "I zmiana (05:00–13:00)",   startH: 5,  endH: 13, overnight: false }
+    ];
+
+    function getShiftDefForMonday(dateObj) {
+      const d = new Date(dateObj.getFullYear(), dateObj.getMonth(), dateObj.getDate());
+      const dow = (d.getDay() + 6) % 7;
+      const mondayUtc = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() - dow);
+      const weeksDiff = Math.round((mondayUtc - ANCHOR_MONDAY_UTC) / (7 * 24 * 60 * 60 * 1000));
+      const idx = ((weeksDiff % 3) + 3) % 3;
+      return SHIFT_DEFS[idx];
+    }
+
     const savedProfile = (() => {
       try {
         const p = JSON.parse(localStorage.getItem(PROFILE_KEY) || "null") || {};
@@ -392,6 +473,9 @@
         return p.pin === ROLE_PINS[role] ? { nick: p.nick || "", role, machine: p.machine || MACHINES[0], telegramChatId, authOk: true } : { nick: "", role: "operator", machine: MACHINES[0], telegramChatId, authOk: false };
       } catch { return { nick: "", role: "operator", machine: MACHINES[0], telegramChatId: DEFAULT_TELEGRAM_CHAT_ID, authOk: false }; }
     })();
+
+    const initialWeekendMode = isWeekendOrHoliday() && localStorage.getItem(WEEKEND_KEY) === "1";
+    if (!isWeekendOrHoliday()) localStorage.setItem(WEEKEND_KEY, "0");
 
     const state = {
       machine: MACHINES.includes(savedProfile.machine) ? savedProfile.machine : MACHINES[0],
@@ -404,6 +488,7 @@
         telegramChatId: savedProfile.telegramChatId || DEFAULT_TELEGRAM_CHAT_ID,
         authOk: Boolean(savedProfile.authOk && savedProfile.nick)
       },
+      weekendMode: initialWeekendMode,
       soundEnabled: localStorage.getItem(SOUND_KEY) !== "0",
       seenCallIds: new Set(),
       activeAlarmCall: null,
@@ -412,8 +497,128 @@
       editId: null, editPhotos: [], addFiles: [], editFiles: [],
       notesToolId: null, editNoteId: null, lbPhotos: [], lbIdx: 0,
       prodFsPhotos: [], prodFsIdx: 0, prodFsMeta: "",
-      dbReady: false, api: null
+      dbReady: false, api: null,
+      autoCheckoutRunning: false
     };
+
+    function roleLabel(role) { return role === "setter" ? "Ustawiacz" : "Operator"; }
+    function isKazekAnyRole() { return state.profile.authOk && norm(state.profile.nick) === "kazek"; }
+    function isSetter() { return isKazekAnyRole() || (state.profile.authOk && state.profile.role === "setter"); }
+    function isKazek() { return isKazekAnyRole(); }
+
+    function getShiftWindow(nowMs = Date.now(), weekendOverride = false) {
+      if (isKazekAnyRole()) {
+        return {
+          shift: {
+            key: `KAZEK_${todayKey(nowMs)}`,
+            label: "Pełny dostęp (Kazek)",
+            startMs: nowMs,
+            earlyStartMs: nowMs,
+            endMs: null,
+            isWeekend: true
+          },
+          canCheckIn: true,
+          reason: "Kazek — brak ograniczeń grafiku, świąt i godzin."
+        };
+      }
+
+      const d = new Date(nowMs);
+      const day = d.getDay();
+      const mins = d.getHours() * 60 + d.getMinutes();
+      const mkAt = (baseDate, dayOffset, hh, mm) =>
+        new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + dayOffset, hh, mm, 0, 0);
+      const buildShift = (def, startDate, endDate, earlyStartDate) => ({
+        key: `Z${def.id}_${startDate.getFullYear()}-${String(startDate.getMonth()+1).padStart(2,"0")}-${String(startDate.getDate()).padStart(2,"0")}`,
+        label: def.label,
+        startMs: startDate.getTime(),
+        earlyStartMs: earlyStartDate.getTime(),
+        endMs: endDate.getTime(),
+        isWeekend: false
+      });
+
+      if (isWeekendOrHoliday(nowMs)) {
+        if (weekendOverride) {
+          return {
+            shift: {
+              key: `EXTRA_${todayKey(nowMs)}`,
+              label: isPolishHoliday(nowMs) ? "Praca w święto" : "Tryb weekendowy",
+              startMs: nowMs,
+              earlyStartMs: nowMs,
+              endMs: null,
+              isWeekend: true
+            },
+            canCheckIn: true,
+            reason: isPolishHoliday(nowMs)
+              ? "Święto — aktywny tryb pracy dodatkowej (ręczne zakończenie)."
+              : "Weekend — aktywny tryb weekendowy (ręczne zakończenie)."
+          };
+        }
+        return {
+          shift: null,
+          canCheckIn: false,
+          reason: isPolishHoliday(nowMs)
+            ? "Święto — włącz „Tryb weekendowy / świąteczny”, jeśli pracujesz."
+            : "Weekend — włącz „Tryb weekendowy / świąteczny”, aby potwierdzić obecność."
+        };
+      }
+
+      if (mins < 5 * 60) {
+        const yDef = getShiftDefForMonday(mkAt(d, -1, 12, 0));
+        if (yDef.id === 3) {
+          return {
+            shift: buildShift(yDef, mkAt(d, -1, 21, 0), mkAt(d, 0, 5, 0), mkAt(d, -1, 20, 50)),
+            canCheckIn: true,
+            reason: `Twoja zmiana wg cyklu: ${yDef.label} (trwa do 05:00).`
+          };
+        }
+      }
+
+      const def = getShiftDefForMonday(d);
+      if (def.id === 1) {
+        if (mins >= 4 * 60 + 50 && mins < 13 * 60) {
+          return {
+            shift: buildShift(def, mkAt(d, 0, 5, 0), mkAt(d, 0, 13, 0), mkAt(d, 0, 4, 50)),
+            canCheckIn: true,
+            reason: mins < 5 * 60 ? "Zapas 10 min przed I zmianą (05:00)." : "Trwa I zmiana (do 13:00)."
+          };
+        }
+        return { shift: null, canCheckIn: false, reason: "W tym tygodniu masz I zmianę (05:00–13:00, start od 04:50)." };
+      }
+      if (def.id === 2) {
+        if (mins >= 12 * 60 + 50 && mins < 21 * 60) {
+          return {
+            shift: buildShift(def, mkAt(d, 0, 13, 0), mkAt(d, 0, 21, 0), mkAt(d, 0, 12, 50)),
+            canCheckIn: true,
+            reason: mins < 13 * 60 ? "Zapas 10 min przed II zmianą (13:00)." : "Trwa II zmiana (do 21:00)."
+          };
+        }
+        return { shift: null, canCheckIn: false, reason: "W tym tygodniu masz II zmianę (13:00–21:00, start od 12:50)." };
+      }
+      if (mins >= 20 * 60 + 50) {
+        return {
+          shift: buildShift(def, mkAt(d, 0, 21, 0), mkAt(d, 1, 5, 0), mkAt(d, 0, 20, 50)),
+          canCheckIn: true,
+          reason: mins < 21 * 60 ? "Zapas 10 min przed III zmianą (21:00)." : "Trwa III zmiana (do 05:00)."
+        };
+      }
+      return { shift: null, canCheckIn: false, reason: "W tym tygodniu masz III zmianę (21:00–05:00, start od 20:50)." };
+    }
+
+    function syncWeekendGuard(nowMs = Date.now()) {
+      const allowed = isKazekAnyRole() || isWeekendOrHoliday(nowMs);
+      if (!allowed && state.weekendMode) {
+        state.weekendMode = false;
+        localStorage.setItem(WEEKEND_KEY, "0");
+      }
+      const cb = el("weekendModeCheckbox");
+      const lbl = el("weekendModeLabel");
+      if (cb) {
+        cb.disabled = !allowed;
+        cb.checked = allowed && Boolean(state.weekendMode);
+      }
+      if (lbl) lbl.classList.toggle("disabled", !allowed);
+      return allowed;
+    }
 
     async function sendTelegramPush({ machine, type, callerNick }) {
       const chatId = (state.profile.telegramChatId || DEFAULT_TELEGRAM_CHAT_ID || "").trim();
@@ -444,9 +649,22 @@
       el("connStatus").className = "status " + cls;
     }
 
-    function roleLabel(role) { return role === "setter" ? "Ustawiacz" : "Operator"; }
-    function isSetter() { return state.profile.authOk && state.profile.role === "setter"; }
-    function isKazek() { return isSetter() && norm(state.profile.nick) === "kazek"; }
+    function getMyPresenceRecord() {
+      if (!state.profile.authOk || !state.profile.nick) return null;
+      const key = norm(state.profile.nick);
+      return state.presence.find((p) => norm(p.nick) === key) || null;
+    }
+
+    function isOperatorOnDuty() {
+      if (!state.profile.authOk) return false;
+      if (isKazekAnyRole()) return true;
+      if (isSetter()) return false;
+      const p = getMyPresenceRecord();
+      if (!p || !p.online) return false;
+      const now = Date.now();
+      if (p.shiftEndMs && now >= Number(p.shiftEndMs)) return false;
+      return true;
+    }
 
     function populateMachineSelect(role) {
       const sel = el("machineSelect");
@@ -582,6 +800,7 @@
       }
 
       el("soundToggleBtn").textContent = state.soundEnabled ? "Alarm: WŁ" : "Alarm: WYŁ";
+      syncWeekendGuard();
       if (MACHINES.includes(state.profile.machine)) {
         state.machine = state.profile.machine;
         el("selectedMachineTitle").textContent = "Maszyna: " + state.machine;
@@ -669,6 +888,12 @@
       localStorage.setItem(SOUND_KEY, state.soundEnabled ? "1" : "0");
       renderProfileUI();
     };
+    el("weekendModeCheckbox").onchange = () => {
+      if (!syncWeekendGuard()) return;
+      state.weekendMode = el("weekendModeCheckbox").checked;
+      localStorage.setItem(WEEKEND_KEY, state.weekendMode ? "1" : "0");
+      renderCallsBoard();
+    };
     el("muteAlarmBtn").onclick = () => { stopAlarmLoop(); };
     el("acceptAlarmBtn").onclick = async () => {
       const call = state.activeAlarmCall;
@@ -678,19 +903,61 @@
       if (call && state.api?.acceptCall) await state.api.acceptCall(call);
     };
 
+    el("opStartShiftBtn").onclick = () => state.api?.setOperatorPresence(true);
+    el("opEndShiftBtn").onclick = () => state.api?.setOperatorPresence(false, "manual");
     el("startShiftBtn").onclick = () => state.api?.setPresence(true);
     el("endShiftBtn").onclick = () => state.api?.setPresence(false);
     el("cleanupHistoryBtn").onclick = () => state.api?.cleanupOldLogs();
 
+    function checkAutoCheckout() {
+      if (!state.dbReady || !state.profile.authOk || isSetter() || isKazekAnyRole()) return;
+      if (state.autoCheckoutRunning) return;
+      const rec = getMyPresenceRecord();
+      if (!rec || !rec.online) return;
+      if (rec.shiftEndMs && Date.now() >= Number(rec.shiftEndMs)) {
+        state.autoCheckoutRunning = true;
+        state.api?.setOperatorPresence(false, "auto")
+          .finally(() => { state.autoCheckoutRunning = false; });
+      }
+    }
+
     function renderCallsBoard() {
-      const today = todayKey();
+      const now = Date.now();
+      const today = todayKey(now);
       const activeCalls = state.calls.filter((c) => c.status !== "done").sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
 
-      const onlineSetters = state.presence.filter((p) => p.online && p.day === today);
+      syncWeekendGuard(now);
+      const schedule = getShiftWindow(now, state.weekendMode);
+      const myOpRec = getMyPresenceRecord();
+      const opOnline = isKazekAnyRole() || Boolean(myOpRec && myOpRec.online && (!myOpRec.shiftEndMs || now < Number(myOpRec.shiftEndMs)));
+
+      el("scheduleHint").textContent = `Grafik: ${schedule.reason}`;
+      if (!state.profile.authOk) {
+        el("myOperatorPresenceStatus").textContent = "Status: Zaloguj się, aby potwierdzić obecność";
+      } else if (isKazekAnyRole()) {
+        el("myOperatorPresenceStatus").textContent = "Status: Pełny dostęp (Kazek — brak blokad)";
+      } else if (opOnline) {
+        const endTxt = myOpRec.shiftEndMs ? ` (auto-koniec: ${fmtDate(myOpRec.shiftEndMs)})` : "";
+        el("myOperatorPresenceStatus").textContent = `Status: W pracy · ${myOpRec.shiftLabel || "Zmiana"}${endTxt}`;
+      } else {
+        el("myOperatorPresenceStatus").textContent = "Status: Poza pracą — wezwania zablokowane";
+      }
+
+      el("opStartShiftBtn").disabled = !state.profile.authOk || opOnline || !schedule.canCheckIn;
+      el("opEndShiftBtn").disabled = !state.profile.authOk || isKazekAnyRole() || !opOnline;
+
+      document.querySelectorAll("[data-call-type]").forEach((btn) => {
+        btn.disabled = !state.profile.authOk || !opOnline;
+      });
+      if (!isSetter() && state.profile.authOk && !opOnline && !el("callMsg").textContent) {
+        el("callMsg").textContent = "Potwierdź obecność („Jestem w pracy”), aby odblokować wezwania.";
+      }
+
+      const onlineSetters = state.presence.filter((p) => p.role === "setter" && p.online && p.day === today);
       const myPresence = onlineSetters.find((p) => norm(p.nick) === norm(state.profile.nick));
-      el("myPresenceStatus").textContent = myPresence
-        ? `Status: W pracy (od ${fmtDate(myPresence.startedAt)})`
-        : "Status: Nieobecny / po pracy";
+      el("myPresenceStatus").textContent = isKazekAnyRole()
+        ? "Status: Pełny dostęp (Kazek)"
+        : (myPresence ? `Status: W pracy (od ${fmtDate(myPresence.startedAt)})` : "Status: Nieobecny / po pracy");
       el("startShiftBtn").disabled = Boolean(myPresence);
       el("endShiftBtn").disabled = !myPresence;
 
@@ -787,6 +1054,10 @@
     document.querySelectorAll("[data-call-type]").forEach((btn) => {
       btn.onclick = () => {
         if (!state.profile.authOk) return openProfileModal();
+        if (!isOperatorOnDuty()) {
+          el("callMsg").textContent = "Najpierw potwierdź obecność w pracy (przycisk „Jestem w pracy”).";
+          return;
+        }
         state.api?.sendCall(btn.dataset.callType);
       };
     });
@@ -1081,14 +1352,16 @@
 
     setInterval(() => {
       if (!state.dbReady) return;
+      checkAutoCheckout();
       renderCallsBoard();
       renderTools();
       renderProdReport();
       if (isKazek() && !el("viewReport").classList.contains("hidden")) state.api?.loadReports();
-    }, 3 * 60 * 1000);
+    }, 60 * 1000);
 
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible" && state.dbReady) {
+        checkAutoCheckout();
         renderCallsBoard();
         renderProdReport();
         if (isKazek() && !el("viewReport").classList.contains("hidden")) state.api?.loadReports();
@@ -1161,11 +1434,50 @@
         }
         await addLog("wyczyścił plan produkcji");
       },
+      setOperatorPresence: async (online, reason = "manual") => {
+        if (!state.profile.authOk || isSetter()) return;
+        const id = `op_${norm(state.profile.nick).replace(/\s+/g, "_")}`;
+        const now = Date.now();
+        const win = getShiftWindow(now, state.weekendMode);
+        if (online && !win.canCheckIn) {
+          el("callMsg").textContent = win.reason;
+          return;
+        }
+        const payload = online
+          ? {
+              nick: state.profile.nick,
+              role: "operator",
+              machine: state.profile.machine,
+              online: true,
+              day: todayKey(now),
+              shiftKey: win.shift?.key || null,
+              shiftLabel: win.shift?.label || "Zmiana",
+              shiftEndMs: win.shift?.isWeekend ? null : (win.shift?.endMs || null),
+              startedAt: now,
+              updatedAt: now
+            }
+          : {
+              online: false,
+              endedAt: now,
+              endReason: reason,
+              updatedAt: now
+            };
+        await setDoc(doc(db, "presence", id), payload, { merge: true });
+        if (online) {
+          el("callMsg").textContent = `Potwierdzono obecność (${win.shift?.label || "Zmiana"}). Wezwania odblokowane.`;
+          await addLog(`potwierdził obecność na zmianie (${win.shift?.label || "Zmiana"}) · ${state.profile.machine}`);
+        } else {
+          el("callMsg").textContent = reason === "auto" ? "Zmiana zakończona automatycznie po godzinie końca." : "Zakończono pracę. Wezwania zablokowane.";
+          await addLog(reason === "auto" ? "automatycznie zakończył zmianę po godzinie" : "zakończył pracę (Operator)");
+        }
+        renderCallsBoard();
+      },
       setPresence: async (online) => {
         if (!isSetter()) return;
         const id = norm(state.profile.nick).replace(/\s+/g, "_");
         await setDoc(doc(db, "presence", id), {
           nick: state.profile.nick,
+          role: "setter",
           online,
           day: todayKey(),
           startedAt: online ? Date.now() : null,
@@ -1175,6 +1487,10 @@
       },
       sendCall: async (type) => {
         if (!state.profile.authOk) return openProfileModal();
+        if (!isOperatorOnDuty()) {
+          el("callMsg").textContent = "Najpierw potwierdź obecność w pracy (przycisk „Jestem w pracy”).";
+          return;
+        }
         const machine = MACHINES.includes(state.profile.machine) ? state.profile.machine : state.machine;
         const recentDup = state.calls.find((c) => c.status !== "done" && c.machine === machine && c.type === type && (Date.now() - (c.createdAt || 0)) < 25000);
         if (recentDup) { el("callMsg").textContent = "To wezwanie zostało już wysłane przed chwilą."; return; }
@@ -1297,7 +1613,11 @@
 
       onSnapshot(collection(db,"tools"), (s) => { state.tools = s.docs.map((d) => ({ id:d.id, ...d.data() })); renderTools(); }, (e) => setStatus("Błąd bazy: " + e.code, "err"));
       onSnapshot(query(collection(db,"activity_log"), orderBy("createdAt","desc"), limit(80)), (s) => { state.logs = s.docs.map((d) => ({ id:d.id, ...d.data() })); renderHistory(); }, () => {});
-      onSnapshot(collection(db,"presence"), (s) => { state.presence = s.docs.map((d) => ({ id:d.id, ...d.data() })); renderCallsBoard(); }, () => {});
+      onSnapshot(collection(db,"presence"), (s) => {
+        state.presence = s.docs.map((d) => ({ id:d.id, ...d.data() }));
+        checkAutoCheckout();
+        renderCallsBoard();
+      }, () => {});
       onSnapshot(prodPagesCol, (s) => {
         state.prodPages = s.docs.map((d) => ({ id: d.id, ...d.data() }));
         renderProdReport();
@@ -1319,6 +1639,7 @@
         if (isSetter() && newOpen.length) triggerAlarmForCall(newOpen[newOpen.length - 1]);
       }, (e) => setStatus("Błąd wezwań: " + e.code, "err"));
 
+      checkAutoCheckout();
       if (isKazek()) {
         state.api.cleanupOldLogs();
         state.api.loadReports();
