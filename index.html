@@ -136,18 +136,24 @@
           </div>
         </div>
 
+        <div class="presence-box-bar">
+          <div>
+            <div style="font-weight:700;">Grafik i tryb pracy (Pn–Pt 3-2-1, -10 min)</div>
+            <div id="scheduleHint" class="meta">Grafik Pn–Pt (3-2-1, -10 min): sprawdzanie...</div>
+          </div>
+          <label id="weekendModeLabel" class="check-row" title="Dostępne w weekendy i święta (oraz dla Kazka)">
+            <input id="weekendModeCheckbox" type="checkbox" />
+            Tryb weekendowy / świąteczny
+          </label>
+        </div>
+
         <div id="operatorCallPanel">
           <div class="presence-box-bar">
             <div>
               <div style="font-weight:700;">Twoja obecność w pracy (Operator)</div>
               <div id="myOperatorPresenceStatus" class="meta">Status: Niepotwierdzona</div>
-              <div id="scheduleHint" class="meta">Grafik Pn–Pt (3-2-1, -10 min): sprawdzanie...</div>
             </div>
             <div class="row">
-              <label id="weekendModeLabel" class="check-row" title="Dostępne w weekendy i święta (oraz dla Kazka)">
-                <input id="weekendModeCheckbox" type="checkbox" />
-                Tryb weekendowy / świąteczny
-              </label>
               <button id="opStartShiftBtn" class="ok" type="button">Jestem w pracy</button>
               <button id="opEndShiftBtn" class="danger" type="button">Koniec pracy</button>
             </div>
@@ -168,7 +174,7 @@
         <div id="setterCallsPanel" class="hidden">
           <div class="presence-box-bar">
             <div>
-              <div style="font-weight:700;">Twoja dostępność dzisiaj</div>
+              <div style="font-weight:700;">Twoja dostępność dzisiaj (Ustawiacz)</div>
               <div id="myPresenceStatus" class="meta">Status: Nieobecny</div>
             </div>
             <div class="row">
@@ -176,6 +182,7 @@
               <button id="endShiftBtn" class="danger" type="button">Kończę pracę (Stop)</button>
             </div>
           </div>
+          <div id="setterMsg" class="meta" style="margin-bottom:8px;"></div>
           <div class="meta" style="margin-bottom:8px;">Kolejka aktywnych wezwań (tylko dla ustawiaczy):</div>
           <div id="setterCallsList" class="call-board"></div>
         </div>
@@ -657,15 +664,30 @@
       return state.presence.find((p) => norm(p.nick) === key) || null;
     }
 
+    function isPresenceActiveNow(p, now = Date.now()) {
+      if (!p || !p.online) return false;
+      if (norm(p.nick) === "kazek") return true;
+      if (p.shiftEndMs && now >= Number(p.shiftEndMs)) return false;
+      return true;
+    }
+
+    function isSetterOnDutyNow(now = Date.now()) {
+      if (!state.profile.authOk) return false;
+      if (isKazekAnyRole()) return true;
+      if (!isSetter()) return false;
+      const today = todayKey(now);
+      const p = state.presence.find(
+        (x) => x.role === "setter" && norm(x.nick) === norm(state.profile.nick) && x.day === today
+      );
+      return isPresenceActiveNow(p, now);
+    }
+
     function isOperatorOnDuty() {
       if (!state.profile.authOk) return false;
       if (isKazekAnyRole()) return true;
       if (isSetter()) return false;
       const p = getMyPresenceRecord();
-      if (!p || !p.online) return false;
-      const now = Date.now();
-      if (p.shiftEndMs && now >= Number(p.shiftEndMs)) return false;
-      return true;
+      return isPresenceActiveNow(p, Date.now());
     }
 
     function populateMachineSelect(role) {
@@ -870,6 +892,7 @@
     }
 
     function triggerAlarmForCall(call) {
+      if (!isSetterOnDutyNow()) return;
       if (navigator.vibrate) navigator.vibrate([400, 180, 400, 180, 600]);
       playAlarmBeep();
       state.activeAlarmCall = call;
@@ -879,7 +902,12 @@
       el("alarmModal").classList.add("show");
       stopAlarmLoop();
       state.alarmTimer = setInterval(() => {
-        if (!state.activeAlarmCall) return stopAlarmLoop();
+        if (!state.activeAlarmCall || !isSetterOnDutyNow()) {
+          stopAlarmLoop();
+          el("alarmModal").classList.remove("show");
+          state.activeAlarmCall = null;
+          return;
+        }
         if (navigator.vibrate) navigator.vibrate([300, 200, 300]);
         playAlarmBeep();
       }, 4500);
@@ -908,18 +936,20 @@
     el("opStartShiftBtn").onclick = () => state.api?.setOperatorPresence(true);
     el("opEndShiftBtn").onclick = () => state.api?.setOperatorPresence(false, "manual");
     el("startShiftBtn").onclick = () => state.api?.setPresence(true);
-    el("endShiftBtn").onclick = () => state.api?.setPresence(false);
+    el("endShiftBtn").onclick = () => state.api?.setPresence(false, "manual");
     el("cleanupHistoryBtn").onclick = () => state.api?.cleanupOldLogs();
 
     function checkAutoCheckout() {
-      if (!state.dbReady || !state.profile.authOk || isSetter() || isKazekAnyRole()) return;
+      if (!state.dbReady || !state.profile.authOk || isKazekAnyRole()) return;
       if (state.autoCheckoutRunning) return;
       const rec = getMyPresenceRecord();
       if (!rec || !rec.online) return;
       if (rec.shiftEndMs && Date.now() >= Number(rec.shiftEndMs)) {
         state.autoCheckoutRunning = true;
-        state.api?.setOperatorPresence(false, "auto")
-          .finally(() => { state.autoCheckoutRunning = false; });
+        const job = isSetter()
+          ? state.api?.setPresence(false, "auto")
+          : state.api?.setOperatorPresence(false, "auto");
+        Promise.resolve(job).finally(() => { state.autoCheckoutRunning = false; });
       }
     }
 
@@ -931,7 +961,7 @@
       syncWeekendGuard(now);
       const schedule = getShiftWindow(now, state.weekendMode);
       const myOpRec = getMyPresenceRecord();
-      const opOnline = isKazekAnyRole() || Boolean(myOpRec && myOpRec.online && (!myOpRec.shiftEndMs || now < Number(myOpRec.shiftEndMs)));
+      const opOnline = isOperatorOnDuty();
 
       el("scheduleHint").textContent = `Grafik: ${schedule.reason}`;
       if (!state.profile.authOk) {
@@ -939,8 +969,8 @@
       } else if (isKazekAnyRole()) {
         el("myOperatorPresenceStatus").textContent = "Status: Pełny dostęp (Kazek — brak blokad)";
       } else if (opOnline) {
-        const endTxt = myOpRec.shiftEndMs ? ` (auto-koniec: ${fmtDate(myOpRec.shiftEndMs)})` : "";
-        el("myOperatorPresenceStatus").textContent = `Status: W pracy · ${myOpRec.shiftLabel || "Zmiana"}${endTxt}`;
+        const endTxt = myOpRec?.shiftEndMs ? ` (auto-koniec: ${fmtDate(myOpRec.shiftEndMs)})` : "";
+        el("myOperatorPresenceStatus").textContent = `Status: W pracy · ${myOpRec?.shiftLabel || "Zmiana"}${endTxt}`;
       } else {
         el("myOperatorPresenceStatus").textContent = "Status: Poza pracą — wezwania zablokowane";
       }
@@ -955,13 +985,31 @@
         el("callMsg").textContent = "Potwierdź obecność („Jestem w pracy”), aby odblokować wezwania.";
       }
 
-      const onlineSetters = state.presence.filter((p) => p.role === "setter" && p.online && p.day === today);
+      const onlineSetters = state.presence.filter(
+        (p) => p.role === "setter" && p.day === today && isPresenceActiveNow(p, now)
+      );
       const myPresence = onlineSetters.find((p) => norm(p.nick) === norm(state.profile.nick));
-      el("myPresenceStatus").textContent = isKazekAnyRole()
-        ? "Status: Pełny dostęp (Kazek)"
-        : (myPresence ? `Status: W pracy (od ${fmtDate(myPresence.startedAt)})` : "Status: Nieobecny / po pracy");
-      el("startShiftBtn").disabled = Boolean(myPresence);
-      el("endShiftBtn").disabled = !myPresence;
+      const setterOnline = isSetterOnDutyNow(now);
+
+      if (!state.profile.authOk) {
+        el("myPresenceStatus").textContent = "Status: Zaloguj się, aby potwierdzić obecność";
+      } else if (isKazekAnyRole()) {
+        el("myPresenceStatus").textContent = "Status: Pełny dostęp (Kazek — brak blokad)";
+      } else if (myPresence) {
+        const endTxt = myPresence.shiftEndMs ? ` (auto-koniec: ${fmtDate(myPresence.shiftEndMs)})` : "";
+        el("myPresenceStatus").textContent = `Status: W pracy · ${myPresence.shiftLabel || "Zmiana"}${endTxt}`;
+      } else {
+        el("myPresenceStatus").textContent = "Status: Nieobecny — brak alarmów i powiadomień";
+      }
+
+      el("startShiftBtn").disabled = !state.profile.authOk || Boolean(myPresence) || !schedule.canCheckIn;
+      el("endShiftBtn").disabled = !state.profile.authOk || isKazekAnyRole() || !myPresence;
+
+      if (isSetter() && state.profile.authOk && !setterOnline && !el("setterMsg").textContent) {
+        el("setterMsg").textContent = schedule.canCheckIn
+          ? "Kliknij „Jestem w pracy (Start)”, aby odbierać alarmy i wezwania."
+          : "Poza godzinami zmiany — start jest zablokowany (dotyczy wszystkich poza Kazkiem).";
+      }
 
       const settersMap = new Map();
       activeCalls.filter((c) => c.status === "accepted" && c.acceptedByNick).forEach((c) => {
@@ -1000,8 +1048,8 @@
             ? `<span class="badge taken">Podjęte: ${esc(c.acceptedByNick || "—")}</span>`
             : `<span class="badge open">Oczekuje</span>`;
           const actions = c.status === "open"
-            ? `<button class="ok" type="button" data-accept>Podejmuję</button>`
-            : `<button class="primary" type="button" data-finish>Zakończone</button>`;
+            ? `<button class="ok" type="button" data-accept ${!setterOnline ? "disabled" : ""}>Podejmuję</button>`
+            : `<button class="primary" type="button" data-finish ${!setterOnline ? "disabled" : ""}>Zakończone</button>`;
           d.innerHTML = `<div><strong>${esc(c.machine)}</strong> · <span>${esc(c.type)}</span> ${badge}<div class="meta">Wzywa: ${esc(c.callerNick)} · ${fmtDate(c.createdAt)}</div></div><div class="row">${actions}</div>`;
           if (d.querySelector("[data-accept]")) d.querySelector("[data-accept]").onclick = () => state.api?.acceptCall(c);
           if (d.querySelector("[data-finish]")) d.querySelector("[data-finish]").onclick = () => state.api?.finishCall(c);
@@ -1474,18 +1522,42 @@
         }
         renderCallsBoard();
       },
-      setPresence: async (online) => {
-        if (!isSetter()) return;
+      setPresence: async (online, reason = "manual") => {
+        if (!state.profile.authOk || !isSetter()) return;
         const id = norm(state.profile.nick).replace(/\s+/g, "_");
-        await setDoc(doc(db, "presence", id), {
-          nick: state.profile.nick,
-          role: "setter",
-          online,
-          day: todayKey(),
-          startedAt: online ? Date.now() : null,
-          updatedAt: Date.now()
-        }, { merge: true });
-        await addLog(online ? "rozpoczął zmianę (Jestem w pracy)" : "zakończył zmianę (Kończę pracę)");
+        const now = Date.now();
+        const win = getShiftWindow(now, state.weekendMode);
+        if (online && !win.canCheckIn) {
+          el("setterMsg").textContent = win.reason;
+          return;
+        }
+        const payload = online
+          ? {
+              nick: state.profile.nick,
+              role: "setter",
+              online: true,
+              day: todayKey(now),
+              shiftKey: win.shift?.key || null,
+              shiftLabel: win.shift?.label || "Zmiana",
+              shiftEndMs: win.shift?.isWeekend ? null : (win.shift?.endMs || null),
+              startedAt: now,
+              updatedAt: now
+            }
+          : {
+              online: false,
+              endedAt: now,
+              endReason: reason,
+              updatedAt: now
+            };
+        await setDoc(doc(db, "presence", id), payload, { merge: true });
+        if (online) {
+          el("setterMsg").textContent = `Potwierdzono obecność (${win.shift?.label || "Zmiana"}). Alarmy odblokowane.`;
+          await addLog(`rozpoczął zmianę (${win.shift?.label || "Zmiana"})`);
+        } else {
+          el("setterMsg").textContent = reason === "auto" ? "Zmiana zakończona automatycznie po godzinie końca." : "Zakończono pracę. Brak alarmów.";
+          await addLog(reason === "auto" ? "automatycznie zakończył zmianę po godzinie" : "zakończył zmianę (Kończę pracę)");
+        }
+        renderCallsBoard();
       },
       sendCall: async (type) => {
         if (!state.profile.authOk) return openProfileModal();
@@ -1502,9 +1574,10 @@
           status: "open", acceptedByNick: null, acceptedByRole: null, acceptedAt: null, doneAt: null, createdAt: Date.now()
         });
 
-        const today = todayKey();
+        const now = Date.now();
+        const today = todayKey(now);
         const activeSetters = state.presence.filter(
-          (p) => p.role === "setter" && p.online === true && p.day === today
+          (p) => p.role === "setter" && p.day === today && isPresenceActiveNow(p, now)
         );
 
         if (!activeSetters.length) {
@@ -1515,14 +1588,20 @@
         await addLog(`wezwał ustawiacza (${type}) na ${machine}`);
       },
       acceptCall: async (call) => {
-        if (!isSetter()) return;
+        if (!isSetterOnDutyNow()) {
+          el("setterMsg").textContent = "Najpierw kliknij „Jestem w pracy (Start)”, aby podjąć wezwanie.";
+          return;
+        }
         await updateDoc(doc(db, "calls", call.id), {
           status: "accepted", acceptedByNick: state.profile.nick, acceptedByRole: "setter", acceptedAt: Date.now()
         });
         await addLog(`podjął wezwanie "${call.type}" na ${call.machine}`);
       },
       finishCall: async (call) => {
-        if (!isSetter()) return;
+        if (!isSetterOnDutyNow()) {
+          el("setterMsg").textContent = "Najpierw kliknij „Jestem w pracy (Start)”, aby zakończyć wezwanie.";
+          return;
+        }
         const now = Date.now();
         await setDoc(doc(db, "daily_stats", call.id), {
           machine: call.machine, type: call.type, callerNick: call.callerNick || "—",
@@ -1629,6 +1708,11 @@
         state.presence = s.docs.map((d) => ({ id:d.id, ...d.data() }));
         checkAutoCheckout();
         renderCallsBoard();
+        if (!isSetterOnDutyNow() && state.activeAlarmCall) {
+          stopAlarmLoop();
+          el("alarmModal").classList.remove("show");
+          state.activeAlarmCall = null;
+        }
       }, () => {});
       onSnapshot(prodPagesCol, (s) => {
         state.prodPages = s.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -1648,7 +1732,7 @@
         }
         const newOpen = state.calls.filter((c) => c.status === "open" && !state.seenCallIds.has(c.id));
         state.calls.forEach((c) => state.seenCallIds.add(c.id));
-        if (isSetter() && newOpen.length) triggerAlarmForCall(newOpen[newOpen.length - 1]);
+        if (isSetterOnDutyNow() && newOpen.length) triggerAlarmForCall(newOpen[newOpen.length - 1]);
       }, (e) => setStatus("Błąd wezwań: " + e.code, "err"));
 
       checkAutoCheckout();
