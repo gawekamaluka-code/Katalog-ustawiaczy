@@ -1,0 +1,128 @@
+name: Przypomnienie o zmianie (Telegram)
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      APP_URL: ${{ secrets.APP_URL }}
+
+    steps:
+      - name: Sprawdź grafik 3-2-1 i wyślij przypomnienie
+        run: |
+          node -e '
+          const token = process.env.TELEGRAM_BOT_TOKEN;
+          const chatId = process.env.TELEGRAM_CHAT_ID;
+          const appUrl = process.env.APP_URL || "";
+
+          if (!token || !chatId) {
+            console.error("Brak TELEGRAM_BOT_TOKEN lub TELEGRAM_CHAT_ID w sekretach.");
+            process.exit(1);
+          }
+
+          const now = new Date();
+          const parts = new Intl.DateTimeFormat("pl-PL", {
+            timeZone: "Europe/Warsaw",
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            weekday: "short",
+            hour12: false
+          }).formatToParts(now);
+
+          const get = (type) => parts.find(p => p.type === type)?.value;
+          const year = Number(get("year"));
+          const month = Number(get("month"));
+          const day = Number(get("day"));
+          const hour = Number(get("hour"));
+          const minute = Number(get("minute"));
+
+          const localDateUtc = new Date(Date.UTC(year, month - 1, day));
+          const dow = localDateUtc.getUTCDay();
+
+          if (dow === 0 || dow === 6) {
+            console.log("Weekend — brak przypomnienia.");
+            process.exit(0);
+          }
+
+          const mmdd = `${String(month).padStart(2,"0")}-${String(day).padStart(2,"0")}`;
+          const fixedHolidays = new Set([
+            "01-01","01-06","05-01","05-03","08-15",
+            "11-01","11-11","12-24","12-25","12-26"
+          ]);
+
+          function easterSunday(y) {
+            const a = y % 19, b = Math.floor(y / 100), c = y % 100;
+            const d = Math.floor(b / 4), e = b % 4;
+            const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+            const h = (19 * a + b - d - g + 15) % 30;
+            const i = Math.floor(c / 4), k = c % 4;
+            const l = (32 + 2 * e + 2 * i - h - k) % 7;
+            const m = Math.floor((a + 11 * h + 22 * l) / 451);
+            const mo = Math.floor((h + l - 7 * m + 114) / 31);
+            const da = ((h + l - 7 * m + 114) % 31) + 1;
+            return Date.UTC(y, mo - 1, da);
+          }
+
+          const easter = easterSunday(year);
+          const todayUtcMs = localDateUtc.getTime();
+          const isMovableHoliday = [0, 1, 49, 60].some(off => easter + off * 86400000 === todayUtcMs);
+
+          if (fixedHolidays.has(mmdd) || isMovableHoliday) {
+            console.log("Święto — brak przypomnienia.");
+            process.exit(0);
+          }
+
+          const anchorMondayUtc = Date.UTC(2026, 11, 28);
+          const daysFromMonday = (dow + 6) % 7;
+          const mondayUtc = todayUtcMs - daysFromMonday * 86400000;
+          const weeksDiff = Math.round((mondayUtc - anchorMondayUtc) / (7 * 86400000));
+          const idx = ((weeksDiff % 3) + 3) % 3;
+
+          const shifts = [
+            { id: 3, label: "III zmiana (21:00–05:00)", remindHour: 20 },
+            { id: 2, label: "II zmiana (13:00–21:00)",  remindHour: 12 },
+            { id: 1, label: "I zmiana (05:00–13:00)",   remindHour: 4 }
+          ];
+          const shift = shifts[idx];
+
+          const isReminderWindow = (hour === shift.remindHour && minute >= 50 && minute <= 59);
+          const isManualTest = process.env.GITHUB_EVENT_NAME === "workflow_dispatch";
+
+          if (!isReminderWindow && !isManualTest) {
+            console.log(`Teraz ${hour}:${String(minute).padStart(2,"0")}, aktywna: ${shift.label}. To nie pora przypomnienia.`);
+            process.exit(0);
+          }
+
+          const text = [
+            `⏰ Za 10 min zaczyna się ${shift.label}`,
+            `Potwierdź obecność („Jestem w pracy (Start)”) w Katalogu Ustawiaczy, aby odbierać alarmy i wezwania.`,
+            appUrl ? `Otwórz aplikację: ${appUrl}` : ""
+          ].filter(Boolean).join("\n");
+
+          fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ chat_id: chatId, text })
+          })
+          .then(async (res) => {
+            const body = await res.text();
+            if (!res.ok) {
+              console.error("Błąd Telegrama:", res.status, body);
+              process.exit(1);
+            }
+            console.log("Wysłano przypomnienie na Telegram:", shift.label);
+          })
+          .catch((err) => {
+            console.error("Błąd sieci:", err);
+            process.exit(1);
+          });
+          '
