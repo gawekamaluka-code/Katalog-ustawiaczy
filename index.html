@@ -523,7 +523,6 @@
       }
 
       const d = new Date(nowMs);
-      const day = d.getDay();
       const mins = d.getHours() * 60 + d.getMinutes();
       const mkAt = (baseDate, dayOffset, hh, mm) =>
         new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + dayOffset, hh, mm, 0, 0);
@@ -620,28 +619,31 @@
       return allowed;
     }
 
-    async function sendTelegramPush({ machine, type, callerNick }) {
-      const chatId = (state.profile.telegramChatId || DEFAULT_TELEGRAM_CHAT_ID || "").trim();
-      if (!TELEGRAM_BOT_TOKEN || !chatId) {
-        el("callMsg").textContent = "Firestore OK (brak tokenu lub chat_id Telegrama).";
-        return;
-      }
+    async function sendTelegramPushToChat(chatId, { machine, type, callerNick }) {
+      if (!TELEGRAM_BOT_TOKEN || !chatId) return { ok: false, reason: "brak tokenu lub chat_id" };
       const text = `🚨 Wezwanie ${machine}\nTyp: ${type}\nWzywa: ${callerNick}`;
       const url = `https://api.telegram.org/bot${encodeURIComponent(TELEGRAM_BOT_TOKEN)}/sendMessage`;
       try {
         const res = await fetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chat_id: chatId, text })
+          body: JSON.stringify({ chat_id: String(chatId).trim(), text })
         });
-        if (!res.ok) {
-          el("callMsg").textContent = `Firestore OK, błąd Telegrama (HTTP ${res.status}).`;
-          return;
-        }
-        el("callMsg").textContent = "Firestore OK, wysłano Telegram.";
+        if (!res.ok) return { ok: false, reason: `HTTP ${res.status}` };
+        return { ok: true };
       } catch (err) {
-        el("callMsg").textContent = `Firestore OK, błąd sieci Telegrama: ${err?.message || err}`;
+        return { ok: false, reason: err?.message || String(err) };
       }
+    }
+
+    async function sendTelegramPush({ machine, type, callerNick }) {
+      const chatId = (state.profile.telegramChatId || DEFAULT_TELEGRAM_CHAT_ID || "").trim();
+      const r = await sendTelegramPushToChat(chatId, { machine, type, callerNick });
+      if (!r.ok) {
+        el("callMsg").textContent = `Firestore OK, błąd Telegrama (${r.reason}).`;
+        return;
+      }
+      el("callMsg").textContent = "Firestore OK, wysłano Telegram.";
     }
 
     function setStatus(txt, cls = "") {
@@ -1499,7 +1501,17 @@
           machine, type, callerNick: state.profile.nick, callerRole: "operator",
           status: "open", acceptedByNick: null, acceptedByRole: null, acceptedAt: null, doneAt: null, createdAt: Date.now()
         });
-        await sendTelegramPush({ machine, type, callerNick: state.profile.nick });
+
+        const today = todayKey();
+        const activeSetters = state.presence.filter(
+          (p) => p.role === "setter" && p.online === true && p.day === today
+        );
+
+        if (!activeSetters.length) {
+          el("callMsg").textContent = "Wezwanie zapisane w bazie, ale brak ustawiacza w pracy — Telegram nie wysłany.";
+        } else {
+          await sendTelegramPush({ machine, type, callerNick: state.profile.nick });
+        }
         await addLog(`wezwał ustawiacza (${type}) na ${machine}`);
       },
       acceptCall: async (call) => {
