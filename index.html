@@ -514,21 +514,7 @@
     function isKazek() { return isKazekAnyRole(); }
 
     function getShiftWindow(nowMs = Date.now(), weekendOverride = false) {
-      if (isKazekAnyRole()) {
-        return {
-          shift: {
-            key: `KAZEK_${todayKey(nowMs)}`,
-            label: "Pełny dostęp (Kazek)",
-            startMs: nowMs,
-            earlyStartMs: nowMs,
-            endMs: null,
-            isWeekend: true
-          },
-          canCheckIn: true,
-          reason: "Kazek — brak ograniczeń grafiku, świąt i godzin."
-        };
-      }
-
+      const kazek = isKazekAnyRole();
       const d = new Date(nowMs);
       const mins = d.getHours() * 60 + d.getMinutes();
       const mkAt = (baseDate, dayOffset, hh, mm) =>
@@ -540,6 +526,19 @@
         earlyStartMs: earlyStartDate.getTime(),
         endMs: endDate.getTime(),
         isWeekend: false
+      });
+
+      const kazekFallback = (reason) => ({
+        shift: {
+          key: `KAZEK_${todayKey(nowMs)}`,
+          label: "Dostęp poza grafikiem (Kazek)",
+          startMs: nowMs,
+          earlyStartMs: nowMs,
+          endMs: null,
+          isWeekend: true
+        },
+        canCheckIn: true,
+        reason
       });
 
       if (isWeekendOrHoliday(nowMs)) {
@@ -559,6 +558,7 @@
               : "Weekend — aktywny tryb weekendowy (ręczne zakończenie)."
           };
         }
+        if (kazek) return kazekFallback("Kazek — weekend/święto (start bez blokad, ręczne zakończenie).");
         return {
           shift: null,
           canCheckIn: false,
@@ -574,7 +574,7 @@
           return {
             shift: buildShift(yDef, mkAt(d, -1, 21, 0), mkAt(d, 0, 5, 0), mkAt(d, -1, 20, 50)),
             canCheckIn: true,
-            reason: `Twoja zmiana wg cyklu: ${yDef.label} (trwa do 05:00).`
+            reason: `Zmiana wg cyklu: ${yDef.label} (auto-koniec 05:00).`
           };
         }
       }
@@ -585,9 +585,10 @@
           return {
             shift: buildShift(def, mkAt(d, 0, 5, 0), mkAt(d, 0, 13, 0), mkAt(d, 0, 4, 50)),
             canCheckIn: true,
-            reason: mins < 5 * 60 ? "Zapas 10 min przed I zmianą (05:00)." : "Trwa I zmiana (do 13:00)."
+            reason: mins < 5 * 60 ? "Zapas 10 min przed I zmianą (05:00)." : "Trwa I zmiana (auto-koniec 13:00)."
           };
         }
+        if (kazek) return kazekFallback("Kazek — poza I zmianą (start bez blokad, ręczne zakończenie).");
         return { shift: null, canCheckIn: false, reason: "W tym tygodniu masz I zmianę (05:00–13:00, start od 04:50)." };
       }
       if (def.id === 2) {
@@ -595,18 +596,20 @@
           return {
             shift: buildShift(def, mkAt(d, 0, 13, 0), mkAt(d, 0, 21, 0), mkAt(d, 0, 12, 50)),
             canCheckIn: true,
-            reason: mins < 13 * 60 ? "Zapas 10 min przed II zmianą (13:00)." : "Trwa II zmiana (do 21:00)."
+            reason: mins < 13 * 60 ? "Zapas 10 min przed II zmianą (13:00)." : "Trwa II zmiana (auto-koniec 21:00)."
           };
         }
+        if (kazek) return kazekFallback("Kazek — poza II zmianą (start bez blokad, ręczne zakończenie).");
         return { shift: null, canCheckIn: false, reason: "W tym tygodniu masz II zmianę (13:00–21:00, start od 12:50)." };
       }
       if (mins >= 20 * 60 + 50) {
         return {
           shift: buildShift(def, mkAt(d, 0, 21, 0), mkAt(d, 1, 5, 0), mkAt(d, 0, 20, 50)),
           canCheckIn: true,
-          reason: mins < 21 * 60 ? "Zapas 10 min przed III zmianą (21:00)." : "Trwa III zmiana (do 05:00)."
+          reason: mins < 21 * 60 ? "Zapas 10 min przed III zmianą (21:00)." : "Trwa III zmiana (auto-koniec 05:00)."
         };
       }
+      if (kazek) return kazekFallback("Kazek — poza III zmianą (start bez blokad, ręczne zakończenie).");
       return { shift: null, canCheckIn: false, reason: "W tym tygodniu masz III zmianę (21:00–05:00, start od 20:50)." };
     }
 
@@ -666,14 +669,12 @@
 
     function isPresenceActiveNow(p, now = Date.now()) {
       if (!p || !p.online) return false;
-      if (norm(p.nick) === "kazek") return true;
       if (p.shiftEndMs && now >= Number(p.shiftEndMs)) return false;
       return true;
     }
 
     function isSetterOnDutyNow(now = Date.now()) {
       if (!state.profile.authOk) return false;
-      if (isKazekAnyRole()) return true;
       if (!isSetter()) return false;
       const today = todayKey(now);
       const p = state.presence.find(
@@ -940,7 +941,7 @@
     el("cleanupHistoryBtn").onclick = () => state.api?.cleanupOldLogs();
 
     function checkAutoCheckout() {
-      if (!state.dbReady || !state.profile.authOk || isKazekAnyRole()) return;
+      if (!state.dbReady || !state.profile.authOk) return;
       if (state.autoCheckoutRunning) return;
       const rec = getMyPresenceRecord();
       if (!rec || !rec.online) return;
@@ -966,8 +967,6 @@
       el("scheduleHint").textContent = `Grafik: ${schedule.reason}`;
       if (!state.profile.authOk) {
         el("myOperatorPresenceStatus").textContent = "Status: Zaloguj się, aby potwierdzić obecność";
-      } else if (isKazekAnyRole()) {
-        el("myOperatorPresenceStatus").textContent = "Status: Pełny dostęp (Kazek — brak blokad)";
       } else if (opOnline) {
         const endTxt = myOpRec?.shiftEndMs ? ` (auto-koniec: ${fmtDate(myOpRec.shiftEndMs)})` : "";
         el("myOperatorPresenceStatus").textContent = `Status: W pracy · ${myOpRec?.shiftLabel || "Zmiana"}${endTxt}`;
@@ -975,8 +974,8 @@
         el("myOperatorPresenceStatus").textContent = "Status: Poza pracą — wezwania zablokowane";
       }
 
-      el("opStartShiftBtn").disabled = !state.profile.authOk || opOnline || !schedule.canCheckIn;
-      el("opEndShiftBtn").disabled = !state.profile.authOk || isKazekAnyRole() || !opOnline;
+      el("opStartShiftBtn").disabled = !state.profile.authOk || Boolean(myOpRec?.online) || !schedule.canCheckIn;
+      el("opEndShiftBtn").disabled = !state.profile.authOk || !myOpRec?.online;
 
       document.querySelectorAll("[data-call-type]").forEach((btn) => {
         btn.disabled = !state.profile.authOk || !opOnline;
@@ -993,17 +992,15 @@
 
       if (!state.profile.authOk) {
         el("myPresenceStatus").textContent = "Status: Zaloguj się, aby potwierdzić obecność";
-      } else if (isKazekAnyRole()) {
-        el("myPresenceStatus").textContent = "Status: Pełny dostęp (Kazek — brak blokad)";
       } else if (myPresence) {
-        const endTxt = myPresence.shiftEndMs ? ` (auto-koniec: ${fmtDate(myPresence.shiftEndMs)})` : "";
+        const endTxt = myPresence.shiftEndMs ? ` (auto-koniec: ${fmtDate(myPresence.shiftEndMs)})` : " (ręczne zakończenie)";
         el("myPresenceStatus").textContent = `Status: W pracy · ${myPresence.shiftLabel || "Zmiana"}${endTxt}`;
       } else {
         el("myPresenceStatus").textContent = "Status: Nieobecny — brak alarmów i powiadomień";
       }
 
       el("startShiftBtn").disabled = !state.profile.authOk || Boolean(myPresence) || !schedule.canCheckIn;
-      el("endShiftBtn").disabled = !state.profile.authOk || isKazekAnyRole() || !myPresence;
+      el("endShiftBtn").disabled = !state.profile.authOk || !myPresence;
 
       if (isSetter() && state.profile.authOk && !setterOnline && !el("setterMsg").textContent) {
         el("setterMsg").textContent = schedule.canCheckIn
@@ -1554,7 +1551,7 @@
           el("setterMsg").textContent = `Potwierdzono obecność (${win.shift?.label || "Zmiana"}). Alarmy odblokowane.`;
           await addLog(`rozpoczął zmianę (${win.shift?.label || "Zmiana"})`);
         } else {
-          el("setterMsg").textContent = reason === "auto" ? "Zmiana zakończona automatycznie po godzinie końca." : "Zakończono pracę. Brak alarmów.";
+          el("setterMsg").textContent = reason === "auto" ? "Zmiana zakończona automatycznie po godzinie końca." : "Zakończono zmianę. Brak alarmów.";
           await addLog(reason === "auto" ? "automatycznie zakończył zmianę po godzinie" : "zakończył zmianę (Kończę pracę)");
         }
         renderCallsBoard();
